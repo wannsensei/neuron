@@ -356,4 +356,27 @@
     <string name="theme_corners_title">Corner Radius</string>
     <string name="theme_bubble_title">Chat Bubble Style</string>
     <string name="theme_density_title">Layout Density</string>
+
+    <!-- v1.7.2 Floating Attachment Menu, MCP Picker & Stream Recovery -->
+    <string name="chat_attach_camera">Camera</string>
+    <string name="chat_attach_photos">Photos</string>
+    <string name="chat_attach_files">Files</string>
+    <string name="chat_attach_plugins">MCP Plugins</string>
+    <string name="chat_attach_think">Think</string>
+    <string name="chat_attach_think_on">On</string>
+    <string name="chat_attach_think_off">Off</string>
+    <string name="chat_think_off_pill">Direct reply · Think off</string>
+    <string name="chat_mcp_active_pill">%1$d MCP active</string>
+    <string name="chat_camera_denied">Camera permission is needed to take a photo.</string>
+    <string name="chat_camera_unavailable">Could not open the camera on this device.</string>
+    <string name="chat_retry">Retry</string>
+    <string name="chat_retry_no_think">Retry without Thinking</string>
+    <string name="chat_thinking_stopped">Stopped after %1$s</string>
+    <string name="chat_mcp_sheet_title">MCP Plugins</string>
+    <string name="chat_mcp_sheet_subtitle">Enable connected MCP servers to include their tools in this chat.</string>
+    <string name="chat_mcp_empty_title">No MCP servers connected</string>
+    <string name="chat_mcp_empty_body">Add an MCP server in Settings → Tools &amp; MCP to use external plugins.</string>
+    <string name="chat_mcp_manage_btn">Manage MCP Servers</string>
+    <string name="chat_mcp_clear_btn">Clear all</string>
+    <string name="chat_mcp_tools_count">%1$d tool(s)</string>
 </resources>

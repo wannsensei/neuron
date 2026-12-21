@@ -67,6 +67,8 @@ object AppVersionMetadata {
 }
 
 object SemVerComparator {
+    const val SEGMENT_MAX = 10
+
     fun parse(raw: String): List<Int>? {
         val cleaned = raw.trim()
             .removePrefix("v")
@@ -88,6 +90,26 @@ object SemVerComparator {
             if (cand[i] < curr[i]) return false
         }
         return false
+    }
+
+    /**
+     * Computes the next release version under NEURON's 0..10 rollover policy:
+     * `0.0.10` -> `0.1.0`, `1.7.10` -> `1.8.0`, `0.10.10` -> `1.0.0`.
+     */
+    fun nextPatchRollover(currentRaw: String): String {
+        val parts = parse(currentRaw) ?: return "0.0.1"
+        var major = parts[0]
+        var minor = parts[1]
+        var patch = parts[2] + 1
+        if (patch > SEGMENT_MAX) {
+            patch = 0
+            minor += 1
+        }
+        if (minor > SEGMENT_MAX) {
+            minor = 0
+            major += 1
+        }
+        return "$major.$minor.$patch"
     }
 }
 

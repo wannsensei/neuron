@@ -19,6 +19,22 @@ class ThinkTagStreamSplitter {
 
     fun feed(chunk: String): SplitResult {
         if (chunk.isEmpty()) return SplitResult()
+        val nativeSplit = com.example.integrations.rust.NeuronRustBridge.splitThinkChunk(
+            inThink = inThinkBlock,
+            carry = carry.toString(),
+            chunk = chunk,
+        )
+        if (nativeSplit != null) {
+            inThinkBlock = nativeSplit.inThink
+            carry.clear()
+            carry.append(nativeSplit.carry)
+            return SplitResult(reasoning = nativeSplit.reasoning, text = nativeSplit.text)
+        }
+        return feedKotlin(chunk)
+    }
+
+    internal fun feedKotlin(chunk: String): SplitResult {
+        if (chunk.isEmpty()) return SplitResult()
         val combined = carry.toString() + chunk
         carry.clear()
 
@@ -152,5 +168,77 @@ internal object JsonTextExtractor {
             }
         }
         return ""
+    }
+}
+
+object StreamRecoveryHelper {
+    const val STREAM_IDLE_TIMEOUT_MS: Long = 60_000L
+
+    data class EmptyReplyOutcome(
+        val status: String,
+        val message: String,
+        val isSoftNotice: Boolean,
+    )
+
+    fun isToolCallFinish(finishReason: String): Boolean {
+        val norm = finishReason.trim().lowercase()
+        return norm == "tool_calls" || norm == "function_call" || norm == "tool_use"
+    }
+
+    fun formatIdleTimeoutMessage(
+        isIndonesian: Boolean,
+        hasPartialContent: Boolean,
+        timeoutSeconds: Long = STREAM_IDLE_TIMEOUT_MS / 1000L,
+    ): String {
+        return if (isIndonesian) {
+            if (hasPartialContent) {
+                "Respons terhenti selama ${timeoutSeconds} dtk dan dihentikan otomatis. Sebagian jawaban tetap disimpan."
+            } else {
+                "Model tidak mengirim respons baru selama ${timeoutSeconds} dtk sehingga dihentikan otomatis. Coba Ulangi atau Ulangi tanpa Thinking."
+            }
+        } else {
+            if (hasPartialContent) {
+                "Stream stalled for ${timeoutSeconds}s and was stopped automatically. Partial output was kept."
+            } else {
+                "No new output arrived for ${timeoutSeconds}s, so the stream was stopped automatically. Try Retry or Retry without Thinking."
+            }
+        }
+    }
+
+    fun resolveEmptyContentOutcome(
+        finishReason: String,
+        outTokens: Int,
+        hasReasoning: Boolean,
+        capturedToolName: String?,
+        isIndonesian: Boolean,
+    ): EmptyReplyOutcome {
+        if (isToolCallFinish(finishReason)) {
+            val toolHint = capturedToolName?.takeIf { it.isNotBlank() }?.let { " ($it)" }.orEmpty()
+            val msg = if (isIndonesian) {
+                "Relay berhenti saat model mencoba memanggil tool internal$toolHint sebelum mengirim jawaban akhir. Buka Thinking atau coba Ulangi tanpa Thinking."
+            } else {
+                "The relay stopped when the model requested an internal tool$toolHint before sending a final reply. Expand Thinking or try Retry without Thinking."
+            }
+            return EmptyReplyOutcome(status = "PARTIAL", message = msg, isSoftNotice = true)
+        }
+        if (hasReasoning) {
+            val msg = if (isIndonesian) {
+                "Model selesai berpikir ($outTokens tok) tanpa mengirim jawaban akhir. Buka kartu Thinking di atas atau coba Ulangi tanpa Thinking."
+            } else {
+                "Model finished thinking ($outTokens tok) without a final answer. Expand Thinking above or try Retry without Thinking."
+            }
+            return EmptyReplyOutcome(status = "PARTIAL", message = msg, isSoftNotice = true)
+        }
+        val msg = if (isIndonesian) {
+            "Provider mengirim respons kosong ($outTokens tok, finish: $finishReason). Coba Ulangi atau ganti model."
+        } else {
+            "Provider returned an empty response ($outTokens tok, finish: $finishReason). Try Retry or switch model."
+        }
+        return EmptyReplyOutcome(status = "FAILED", message = msg, isSoftNotice = false)
+    }
+
+    fun shouldShowRecoveryActions(status: String, errorMessage: String?): Boolean {
+        if (status == "TIMEOUT" || status == "PARTIAL" || status == "FAILED") return true
+        return !errorMessage.isNullOrBlank()
     }
 }

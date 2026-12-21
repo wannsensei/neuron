@@ -120,6 +120,7 @@ data class ChatRequest(
     val maxTokens: Int = 2048,
     val stream: Boolean = true,
     val tools: List<ToolSpec> = emptyList(),
+    val thinkEnabled: Boolean = true,
 )
 
 data class UsageMetadata(

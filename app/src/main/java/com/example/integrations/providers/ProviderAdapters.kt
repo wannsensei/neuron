@@ -348,6 +348,25 @@ class OpenAICompatibleProvider(
                 }
             }
             put("messages", msgs)
+            if (request.tools.isNotEmpty()) {
+                val toolsArr = JSONArray()
+                request.tools.forEach { spec ->
+                    val schemaObj = runCatching { JSONObject(spec.inputSchemaJson) }.getOrNull()
+                        ?: JSONObject().put("type", "object").put("properties", JSONObject())
+                    toolsArr.put(
+                        JSONObject()
+                            .put("type", "function")
+                            .put(
+                                "function",
+                                JSONObject()
+                                    .put("name", spec.name)
+                                    .put("description", spec.description)
+                                    .put("parameters", schemaObj),
+                            ),
+                    )
+                }
+                put("tools", toolsArr)
+            }
             if (request.stream) {
                 put("stream_options", JSONObject().put("include_usage", true))
             }
@@ -407,6 +426,22 @@ class OpenAICompatibleProvider(
                         if (combinedReasoning.isNotEmpty()) emit(ChatStreamEvent.ReasoningDelta(combinedReasoning))
                         if (combinedText.isNotEmpty()) emit(ChatStreamEvent.TextDelta(combinedText))
                     }
+                    msgObj?.optJSONArray("tool_calls")?.let { tcArr ->
+                        for (i in 0 until tcArr.length()) {
+                            val tc = tcArr.optJSONObject(i) ?: continue
+                            val fn = tc.optJSONObject("function") ?: continue
+                            val name = JsonTextExtractor.optNonNullString(fn, "name")
+                            if (name.isNotEmpty()) {
+                                emit(
+                                    ChatStreamEvent.ToolCallRequest(
+                                        callId = JsonTextExtractor.optNonNullString(tc, "id").ifBlank { "tc_$i" },
+                                        toolName = name,
+                                        argumentsJson = JsonTextExtractor.optNonNullString(fn, "arguments").ifBlank { "{}" },
+                                    ),
+                                )
+                            }
+                        }
+                    }
                     root.optJSONObject("usage")?.let { u ->
                         emit(
                             ChatStreamEvent.Usage(
@@ -463,6 +498,22 @@ class OpenAICompatibleProvider(
                             val split = thinkSplitter.feed(deltaText)
                             if (split.reasoning.isNotEmpty()) emit(ChatStreamEvent.ReasoningDelta(split.reasoning))
                             if (split.text.isNotEmpty()) emit(ChatStreamEvent.TextDelta(split.text))
+                        }
+                        deltaObj?.optJSONArray("tool_calls")?.let { tcArr ->
+                            for (i in 0 until tcArr.length()) {
+                                val tc = tcArr.optJSONObject(i) ?: continue
+                                val fn = tc.optJSONObject("function") ?: continue
+                                val name = JsonTextExtractor.optNonNullString(fn, "name")
+                                if (name.isNotEmpty()) {
+                                    emit(
+                                        ChatStreamEvent.ToolCallRequest(
+                                            callId = JsonTextExtractor.optNonNullString(tc, "id").ifBlank { "tc_$i" },
+                                            toolName = name,
+                                            argumentsJson = JsonTextExtractor.optNonNullString(fn, "arguments").ifBlank { "{}" },
+                                        ),
+                                    )
+                                }
+                            }
                         }
                         obj.optJSONObject("usage")?.let { u ->
                             emit(

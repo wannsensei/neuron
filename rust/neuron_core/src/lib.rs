@@ -1,13 +1,14 @@
 mod math;
 mod rag;
 mod redactor;
+mod stream;
 
 use jni::objects::{JClass, JFloatArray, JString};
-use jni::sys::{jfloat, jint, jstring};
+use jni::sys::{jboolean, jfloat, jint, jstring};
 use jni::JNIEnv;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 
-const VERSION_STR: &str = "neuron_core 0.1.0 (rust)";
+const VERSION_STR: &str = "neuron_core 0.2.0 (rust)";
 
 fn to_jstring(env: &mut JNIEnv, value: &str) -> jstring {
     env.new_string(value)
@@ -131,6 +132,46 @@ pub extern "system" fn Java_com_example_integrations_rust_NeuronRustBridge_nativ
         };
         let cleaned = rag::clean_docx_xml(&raw_xml);
         to_jstring(&mut env, &cleaned)
+    }))
+    .unwrap_or(std::ptr::null_mut())
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_example_integrations_rust_NeuronRustBridge_nativeEstimateTokens(
+    mut env: JNIEnv,
+    _class: JClass,
+    text: JString,
+) -> jint {
+    catch_unwind(AssertUnwindSafe(|| {
+        let input: String = match env.get_string(&text) {
+            Ok(s) => s.into(),
+            Err(_) => return -1,
+        };
+        stream::estimate_tokens(&input)
+    }))
+    .unwrap_or(-1)
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_example_integrations_rust_NeuronRustBridge_nativeSplitThinkChunk(
+    mut env: JNIEnv,
+    _class: JClass,
+    in_think: jboolean,
+    carry: JString,
+    chunk: JString,
+) -> jstring {
+    catch_unwind(AssertUnwindSafe(|| {
+        let carry_str: String = env
+            .get_string(&carry)
+            .map(|s| s.into())
+            .unwrap_or_default();
+        let chunk_str: String = match env.get_string(&chunk) {
+            Ok(s) => s.into(),
+            Err(_) => return std::ptr::null_mut(),
+        };
+        let split = stream::split_think_chunk(in_think != 0, &carry_str, &chunk_str);
+        let json = stream::encode_split_json(&split);
+        to_jstring(&mut env, &json)
     }))
     .unwrap_or(std::ptr::null_mut())
 }

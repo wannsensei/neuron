@@ -31,6 +31,7 @@ import com.example.integrations.llama.LlamaNativeBridge
 import com.example.integrations.mcp.McpHttpClient
 import com.example.integrations.mcp.McpResult
 import com.example.integrations.providers.ProviderFactory
+import com.example.integrations.providers.StreamRecoveryHelper
 import com.example.integrations.sync.*
 import com.example.ui.theme.AccentPreset
 import com.example.ui.theme.NeuronThemeConfig
@@ -40,11 +41,14 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.io.File
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
 
 enum class MainTab { CHAT, KNOWLEDGE, AGENTS, WORKFLOWS, MANAGE }
 
@@ -188,6 +192,29 @@ class NeuronViewModel(
 
     private val _pendingAttachment = MutableStateFlow<ChatAttachmentPayload?>(null)
     val pendingAttachment: StateFlow<ChatAttachmentPayload?> = _pendingAttachment.asStateFlow()
+
+    private val _thinkModeEnabled = MutableStateFlow(true)
+    val thinkModeEnabled: StateFlow<Boolean> = _thinkModeEnabled.asStateFlow()
+
+    private val _activeMcpServerIds = MutableStateFlow<Set<String>>(emptySet())
+    val activeMcpServerIds: StateFlow<Set<String>> = _activeMcpServerIds.asStateFlow()
+
+    fun toggleThinkMode() {
+        _thinkModeEnabled.value = !_thinkModeEnabled.value
+    }
+
+    fun setThinkModeEnabled(enabled: Boolean) {
+        _thinkModeEnabled.value = enabled
+    }
+
+    fun toggleMcpServerForChat(serverId: String) {
+        val current = _activeMcpServerIds.value
+        _activeMcpServerIds.value = if (serverId in current) current - serverId else current + serverId
+    }
+
+    fun clearActiveMcpServers() {
+        _activeMcpServerIds.value = emptySet()
+    }
 
     private val _retrievalResults = MutableStateFlow<List<RetrievedCitation>>(emptyList())
     val retrievalResults: StateFlow<List<RetrievedCitation>> = _retrievalResults.asStateFlow()
@@ -974,7 +1001,11 @@ class NeuronViewModel(
         }
     }
 
-    fun retryMessage(message: MessageEntity) {
+    fun retryMessage(message: MessageEntity) = retryMessageInternal(message, thinkEnabledOverride = null)
+
+    fun retryWithoutThinking(message: MessageEntity) = retryMessageInternal(message, thinkEnabledOverride = false)
+
+    private fun retryMessageInternal(message: MessageEntity, thinkEnabledOverride: Boolean?) {
         if (_isGenerating.value || sendInFlight) return
         sendInFlight = true
         viewModelScope.launch {
@@ -984,13 +1015,25 @@ class NeuronViewModel(
                 val currentMsg = linkedMsgs.firstOrNull { it.id == message.id } ?: message
                 if (currentMsg.role == "USER") {
                     val nextIdx = linkedMsgs.count { it.parentMessageId == currentMsg.id }
-                    runAssistantGeneration(convId, parentMessageId = currentMsg.id, branchIndex = nextIdx, attachment = null)
+                    runAssistantGeneration(
+                        convId,
+                        parentMessageId = currentMsg.id,
+                        branchIndex = nextIdx,
+                        attachment = null,
+                        thinkEnabledOverride = thinkEnabledOverride,
+                    )
                 } else {
                     // Non-destructive regenerate: create a new sibling assistant reply branch
                     val pId = currentMsg.parentMessageId
                     val pKey = pId ?: ChatBranchResolver.ROOT_KEY
                     val nextIdx = linkedMsgs.count { (it.parentMessageId ?: ChatBranchResolver.ROOT_KEY) == pKey }
-                    runAssistantGeneration(convId, parentMessageId = pId, branchIndex = nextIdx, attachment = null)
+                    runAssistantGeneration(
+                        convId,
+                        parentMessageId = pId,
+                        branchIndex = nextIdx,
+                        attachment = null,
+                        thinkEnabledOverride = thinkEnabledOverride,
+                    )
                 }
             } finally {
                 sendInFlight = false
@@ -1076,10 +1119,13 @@ class NeuronViewModel(
         existingAssistantId: String? = null,
         branchIndex: Int = 0,
         attachment: ChatAttachmentPayload?,
+        thinkEnabledOverride: Boolean? = null,
     ) {
         streamingJob?.cancel()
         streamingJob = viewModelScope.launch {
             _isGenerating.value = true
+            val effectiveThinkEnabled = thinkEnabledOverride ?: _thinkModeEnabled.value
+            val selectedMcpIds = _activeMcpServerIds.value
             val startMs = System.currentTimeMillis()
             val conv = chatDao.getConversationById(convId) ?: run {
                 _isGenerating.value = false
@@ -1307,50 +1353,110 @@ class NeuronViewModel(
                     )
                 }
 
-                adapter.streamChat(
-                    ChatRequest(
-                        requestId = assistantMsgId,
-                        modelId = decision.model.externalId,
-                        systemInstruction = assembled.systemInstruction,
-                        messages = turnsWithAttachment,
-                        temperature = agent?.temperature ?: decision.model.defaultTemperature,
-                        maxTokens = agent?.maxTokens ?: decision.model.defaultMaxTokens,
-                        stream = decision.model.supportsStreaming != "UNSUPPORTED",
-                    ),
-                ).collect { ev ->
-                    when (ev) {
-                        is ChatStreamEvent.ReasoningDelta -> {
-                            if (thinkingStartedAtMs == null) thinkingStartedAtMs = System.currentTimeMillis()
-                            reasoningBuilder.append(ev.delta)
-                            val now = System.currentTimeMillis()
-                            if (now - lastReasoningFlushMs >= 65L) {
-                                lastReasoningFlushMs = now
-                                flushReasoning(isDone = false)
-                            }
+                val activeMcpToolSpecs = if (selectedMcpIds.isNotEmpty()) {
+                    toolDao.getAllTools()
+                        .filter { it.isEnabled && it.mcpServerId != null && it.mcpServerId in selectedMcpIds }
+                        .map { t ->
+                            ToolSpec(
+                                name = t.name,
+                                description = t.description,
+                                inputSchemaJson = t.inputSchemaJson.ifBlank { "{\"type\":\"object\",\"properties\":{}}" },
+                            )
                         }
-                        is ChatStreamEvent.TextDelta -> {
-                            if (thinkingStartedAtMs != null && thinkingEndedAtMs == null) {
-                                thinkingEndedAtMs = System.currentTimeMillis()
-                                flushReasoning(isDone = true)
-                            }
-                            contentBuilder.append(ev.delta)
-                            val now = System.currentTimeMillis()
-                            if (now - lastContentFlushMs >= 65L) {
-                                lastContentFlushMs = now
-                                chatDao.upsertMessage(assistantMsg.copy(content = contentBuilder.toString(), status = "STREAMING"))
-                            }
+                } else {
+                    emptyList()
+                }
+                val directModeHint = if (!effectiveThinkEnabled) {
+                    "Respond directly and concisely with the final answer only. Do not spend output tokens on extended internal reasoning."
+                } else {
+                    null
+                }
+                val effectiveSystemInstruction = listOfNotNull(
+                    directModeHint,
+                    assembled.systemInstruction?.takeIf { it.isNotBlank() },
+                ).joinToString("\n\n").ifBlank { null }
+
+                var capturedToolName: String? = null
+                val timedOutByWatchdog = AtomicBoolean(false)
+                val lastEventAtMs = AtomicLong(System.currentTimeMillis())
+                val streamJob = coroutineContext[Job]
+                val watchdogJob = viewModelScope.launch(Dispatchers.Default) {
+                    while (!timedOutByWatchdog.get()) {
+                        delay(1_000L)
+                        val idleMs = System.currentTimeMillis() - lastEventAtMs.get()
+                        if (idleMs >= StreamRecoveryHelper.STREAM_IDLE_TIMEOUT_MS) {
+                            timedOutByWatchdog.set(true)
+                            adapter.cancel(assistantMsgId)
+                            streamJob?.cancel()
+                            break
                         }
-                        is ChatStreamEvent.Usage -> usageMeta = ev.metadata
-                        is ChatStreamEvent.Completed -> finalFinishReason = ev.finishReason
-                        is ChatStreamEvent.Cancelled -> finalStatus = "CANCELLED"
-                        is ChatStreamEvent.Failure -> {
-                            finalStatus = if (contentBuilder.isEmpty()) "FAILED" else "PARTIAL"
-                            finalError = ev.message
-                            httpCode = ev.httpCode
-                            errorCat = ev.category
-                        }
-                        else -> Unit
                     }
+                }
+
+                try {
+                    adapter.streamChat(
+                        ChatRequest(
+                            requestId = assistantMsgId,
+                            modelId = decision.model.externalId,
+                            systemInstruction = effectiveSystemInstruction,
+                            messages = turnsWithAttachment,
+                            temperature = agent?.temperature ?: decision.model.defaultTemperature,
+                            maxTokens = agent?.maxTokens ?: decision.model.defaultMaxTokens,
+                            stream = decision.model.supportsStreaming != "UNSUPPORTED",
+                            tools = activeMcpToolSpecs,
+                            thinkEnabled = effectiveThinkEnabled,
+                        ),
+                    ).collect { ev ->
+                        when (ev) {
+                            is ChatStreamEvent.ReasoningDelta -> {
+                                lastEventAtMs.set(System.currentTimeMillis())
+                                if (thinkingStartedAtMs == null) thinkingStartedAtMs = System.currentTimeMillis()
+                                reasoningBuilder.append(ev.delta)
+                                val now = System.currentTimeMillis()
+                                if (now - lastReasoningFlushMs >= 65L) {
+                                    lastReasoningFlushMs = now
+                                    flushReasoning(isDone = false)
+                                }
+                            }
+                            is ChatStreamEvent.TextDelta -> {
+                                lastEventAtMs.set(System.currentTimeMillis())
+                                if (thinkingStartedAtMs != null && thinkingEndedAtMs == null) {
+                                    thinkingEndedAtMs = System.currentTimeMillis()
+                                    flushReasoning(isDone = true)
+                                }
+                                contentBuilder.append(ev.delta)
+                                val now = System.currentTimeMillis()
+                                if (now - lastContentFlushMs >= 65L) {
+                                    lastContentFlushMs = now
+                                    chatDao.upsertMessage(assistantMsg.copy(content = contentBuilder.toString(), status = "STREAMING"))
+                                }
+                            }
+                            is ChatStreamEvent.ToolCallRequest -> {
+                                lastEventAtMs.set(System.currentTimeMillis())
+                                if (capturedToolName == null && ev.toolName.isNotBlank()) {
+                                    capturedToolName = ev.toolName
+                                }
+                            }
+                            is ChatStreamEvent.Usage -> {
+                                lastEventAtMs.set(System.currentTimeMillis())
+                                usageMeta = ev.metadata
+                            }
+                            is ChatStreamEvent.Completed -> finalFinishReason = ev.finishReason
+                            is ChatStreamEvent.Cancelled -> finalStatus = if (timedOutByWatchdog.get()) "TIMEOUT" else "CANCELLED"
+                            is ChatStreamEvent.Failure -> {
+                                finalStatus = if (contentBuilder.isEmpty()) "FAILED" else "PARTIAL"
+                                finalError = ev.message
+                                httpCode = ev.httpCode
+                                errorCat = ev.category
+                            }
+                            else -> Unit
+                        }
+                    }
+                } catch (e: CancellationException) {
+                    if (!timedOutByWatchdog.get()) throw e
+                    finalStatus = if (contentBuilder.isEmpty()) "TIMEOUT" else "PARTIAL"
+                } finally {
+                    watchdogJob.cancel()
                 }
 
                 if (reasoningBuilder.isNotEmpty()) {
@@ -1366,20 +1472,25 @@ class NeuronViewModel(
                 val costPair = PricingCatalog.estimateCostUsd(decision.model.externalId, inTokens, outTokens)
 
                 val isId = appLanguage.value.isIndonesianActive()
-                if (finalStatus == "COMPLETED" && contentBuilder.isBlank()) {
-                    if (reasoningBuilder.isNotEmpty()) {
-                        finalError = if (isId) {
-                            "Model menyelesaikan proses berpikir ($outTokens tok, finish: $finalFinishReason) tanpa mengirim jawaban akhir. Buka kartu Thinking di atas atau coba naikkan max tokens / Retry."
-                        } else {
-                            "Model finished thinking ($outTokens tok, finish: $finalFinishReason) without emitting a final answer. Expand Thinking above or raise max tokens / Retry."
-                        }
-                    } else {
-                        finalStatus = "FAILED"
-                        finalError = if (isId) {
-                            "Provider mengirim respons kosong (finish: $finalFinishReason, $outTokens tok). Kemungkinan seluruh token dipakai untuk reasoning tersembunyi atau batas token habis — coba Retry atau ganti model."
-                        } else {
-                            "Provider returned an empty response (finish: $finalFinishReason, $outTokens tok). Tokens may have been spent on hidden reasoning or hit max_tokens — try Retry or switch model."
-                        }
+                if (timedOutByWatchdog.get()) {
+                    finalStatus = if (contentBuilder.isEmpty()) "TIMEOUT" else "PARTIAL"
+                    errorCat = "IDLE_TIMEOUT"
+                    finalError = StreamRecoveryHelper.formatIdleTimeoutMessage(
+                        isIndonesian = isId,
+                        hasPartialContent = contentBuilder.isNotEmpty(),
+                    )
+                } else if (finalStatus == "COMPLETED" && contentBuilder.isBlank()) {
+                    val outcome = StreamRecoveryHelper.resolveEmptyContentOutcome(
+                        finishReason = finalFinishReason,
+                        outTokens = outTokens,
+                        hasReasoning = reasoningBuilder.isNotEmpty(),
+                        capturedToolName = capturedToolName,
+                        isIndonesian = isId,
+                    )
+                    finalStatus = outcome.status
+                    finalError = outcome.message
+                    if (StreamRecoveryHelper.isToolCallFinish(finalFinishReason)) {
+                        errorCat = "RELAY_TOOL_CALLS"
                     }
                 }
 

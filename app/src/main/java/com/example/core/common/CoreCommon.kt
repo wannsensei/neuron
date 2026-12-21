@@ -21,12 +21,31 @@ object TokenEstimator {
     /**
      * Conservative heuristic estimate (~4 chars/token for English/code, slightly denser for other scripts).
      * Always labeled as estimated in UI and observability records.
+     * Uses Rust `neuron_core` when bundled, falling back seamlessly to Kotlin.
      */
-    fun estimateTokens(text: String): Int {
+    fun estimateTokens(text: String): Int =
+        com.example.integrations.rust.NeuronRustBridge.estimateTokens(text, ::estimateTokensKotlin)
+
+    internal fun estimateTokensKotlin(text: String): Int {
         if (text.isBlank()) return 0
         val words = text.trim().split(Regex("\\s+")).size
         val byChars = (text.length + 3) / 4
         return maxOf(byChars, (words * 1.3).toInt()).coerceAtLeast(1)
+    }
+}
+
+object DurationFormatter {
+    /** Formats milliseconds into concise human-readable text: `0.5s`, `51.3s`, `1m 14s`. */
+    fun formatLatency(ms: Long?): String {
+        val safeMs = (ms ?: 0L).coerceAtLeast(0L)
+        if (safeMs < 60_000L) {
+            val tenths = (safeMs + 50L) / 100L
+            return String.format(java.util.Locale.US, "%.1fs", tenths / 10.0)
+        }
+        val totalSeconds = safeMs / 1000L
+        val minutes = totalSeconds / 60L
+        val seconds = totalSeconds % 60L
+        return if (seconds == 0L) "${minutes}m" else "${minutes}m ${seconds}s"
     }
 }
 

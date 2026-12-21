@@ -103,6 +103,43 @@ object NeuronRustBridge {
         return kotlinFallback(xml)
     }
 
+    data class NativeSplitChunk(
+        val inThink: Boolean,
+        val carry: String,
+        val reasoning: String,
+        val text: String,
+    )
+
+    fun estimateTokens(
+        text: String,
+        kotlinFallback: (String) -> Int,
+    ): Int {
+        if (isNativeLoaded && text.isNotEmpty()) {
+            val res = runCatching { nativeEstimateTokens(text) }.getOrNull()
+            if (res != null && res >= 0) return res
+        }
+        return kotlinFallback(text)
+    }
+
+    fun splitThinkChunk(
+        inThink: Boolean,
+        carry: String,
+        chunk: String,
+    ): NativeSplitChunk? {
+        if (!isNativeLoaded || chunk.isEmpty()) return null
+        return runCatching {
+            val raw = nativeSplitThinkChunk(inThink, carry, chunk)
+            if (raw.isBlank()) return@runCatching null
+            val obj = org.json.JSONObject(raw)
+            NativeSplitChunk(
+                inThink = obj.optBoolean("inThink", inThink),
+                carry = obj.optString("carry", ""),
+                reasoning = obj.optString("reasoning", ""),
+                text = obj.optString("text", ""),
+            )
+        }.getOrNull()
+    }
+
     @JvmStatic
     private external fun nativeVersion(): String
 
@@ -120,4 +157,10 @@ object NeuronRustBridge {
 
     @JvmStatic
     private external fun nativeCleanDocxXml(xml: String): String
+
+    @JvmStatic
+    private external fun nativeEstimateTokens(text: String): Int
+
+    @JvmStatic
+    private external fun nativeSplitThinkChunk(inThink: Boolean, carry: String, chunk: String): String
 }

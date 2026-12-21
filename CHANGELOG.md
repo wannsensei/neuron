@@ -1,12 +1,12 @@
 # NEURON Changelog
 
-[![Latest Release](https://img.shields.io/badge/latest-v1.7.1%20(Build%2010)-0F766E?style=flat-square&logo=github)](https://github.com/wannsensei/neuron/releases/tag/v1.7.1)
-[![Versioning](https://img.shields.io/badge/versioning-SemVer%202.0.0-1E293B?style=flat-square)](https://semver.org/)
+[![Latest Release](https://img.shields.io/badge/latest-v1.7.2%20(Build%2011)-0F766E?style=flat-square&logo=github)](https://github.com/wannsensei/neuron/releases/tag/v1.7.2)
+[![Versioning](https://img.shields.io/badge/versioning-0--10%20Rollover-1E293B?style=flat-square)](https://semver.org/)
 [![Format](https://img.shields.io/badge/format-Keep%20a%20Changelog%201.1.0-2DD4BF?style=flat-square)](https://keepachangelog.com/en/1.1.0/)
 [![Package](https://img.shields.io/badge/app--id-com.wannsensei.neuron-3DDC84?style=flat-square&logo=android&logoColor=white)](https://github.com/wannsensei/neuron/releases)
 
 All notable changes to **NEURON** (`com.wannsensei.neuron`) are documented in this file.  
-This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html) and [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and stays synchronized with `AppChangelogRegistry` and `.github/workflows/build-apk.yml`.
+Starting with `v1.7.2`, NEURON uses **0–10 rollover versioning** (`0.0.1` → `0.0.10` → `0.1.0` → `0.10.10` → `1.0.0`, so `1.7.10` rolls over to `1.8.0`) while `versionCode` increases monotonically. Bug-fix notes are kept short and easy to scan.
 
 ---
 
@@ -14,6 +14,7 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 | Tag | Build | Date | Highlights |
 | --- | :---: | :---: | --- |
+| [`v1.7.2`](#neuron-v172-build-11) | `11` | `2026-12-21` | `Stream Timeout Fix` · `Floating Attach Menu` · `Header Polish` · `Rust Core` |
 | [`v1.7.1`](#neuron-v171-build-10) | `10` | `2026-12-21` | `Full-Stack QA & Security Audit` · `Provider Reliability` · `Backup Parity` · `UI/UX Fixes` |
 | [`v1.7.0`](#neuron-v170-build-9) | `9` | `2026-12-21` | `Thinking Trace` · `Code Playground (Artifacts)` · `Editorial Chat` · `Theme Studio` |
 | [`v1.6.2`](#neuron-v162-build-8) | `8` | `2026-12-21` | `IME Fix` · `Voice & TTS Player` · `Model Picker` · `Spotlight Tour` |
@@ -24,6 +25,21 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 | [`v1.3.0`](#neuron-v130-build-3) | `3` | `2026-12-18` | `Multi-Agent Teams` (`Pipeline` / `Roundtable` / `Coordinator`) |
 | [`v1.2.0`](#neuron-v120-build-2) | `2` | `2026-12-17` | `Chat Branching` · `Global Search` · `/Prompt Library` · `Analytics` |
 | [`v1.0.0`](#neuron-v100-build-1) | `1` | `2026-12-15` | `Initial Release` · `BYOK Vault` · `RAG` · `Agents` · `Workflows` |
+
+---
+
+## NEURON v1.7.2 (Build 11)
+
+**Release Date:** `2026-12-21` · **Tag:** [`v1.7.2`](https://github.com/wannsensei/neuron/releases/tag/v1.7.2) · **Tags:** `fix` `ui` `rust`
+
+### Fixed
+- Stalled thinking streams now stop automatically after 60 seconds of inactivity while preserving partial output.
+- Relay `tool_calls` endings no longer show raw errors—now handled calmly with **Retry** and **Retry without Thinking**.
+
+### Improved
+- Redesigned floating attachment menu with **Camera**, **Photos**, **Files**, **MCP Plugins**, and a **Think** toggle.
+- Cleaner floating pill chat header and human-readable response times (e.g., `51.3s` / `1m 14s`).
+- Expanded hybrid Rust core (`neuron_core 0.2.0`) with think-tag stream splitting and token estimation (Kotlin fallback preserved).
 
 ---
 

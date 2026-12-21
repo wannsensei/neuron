@@ -44,9 +44,9 @@ class NeuronV171AuditTest {
         val preset = ProviderPresetCatalog.presets.first { it.id == "100milionseek" }
         assertEquals("https://100milionseek.top/v1", preset.defaultBaseUrl)
 
-        val latest = AppChangelogRegistry.entries.first()
-        assertEquals("1.7.1", latest.versionName)
-        assertEquals(10, latest.versionCode)
+        val v171 = AppChangelogRegistry.forVersion("1.7.1")!!
+        assertEquals("1.7.1", v171.versionName)
+        assertEquals(10, v171.versionCode)
     }
 
     @Test

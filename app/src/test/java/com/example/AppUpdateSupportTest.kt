@@ -20,9 +20,9 @@ class AppUpdateSupportTest {
 
     @Test
     fun versionMetadata_reflectsBumpedBuildConfigValues() {
-        assertEquals(10, AppVersionMetadata.versionCode)
-        assertEquals("1.7.1", AppVersionMetadata.versionName)
-        assertEquals("v1.7.1 (10)", AppVersionMetadata.displayLabel)
+        assertEquals(11, AppVersionMetadata.versionCode)
+        assertEquals("1.7.2", AppVersionMetadata.versionName)
+        assertEquals("v1.7.2 (11)", AppVersionMetadata.displayLabel)
     }
 
     @Test

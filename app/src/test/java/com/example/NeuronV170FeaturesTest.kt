@@ -160,9 +160,9 @@ class NeuronV170FeaturesTest {
 
     @Test
     fun version170MetadataAndChangelog_areSynced() {
-        assertEquals(10, AppVersionMetadata.versionCode)
-        assertEquals("1.7.1", AppVersionMetadata.versionName)
-        assertEquals("v1.7.1 (10)", AppVersionMetadata.displayLabel)
+        assertEquals(11, AppVersionMetadata.versionCode)
+        assertEquals("1.7.2", AppVersionMetadata.versionName)
+        assertEquals("v1.7.2 (11)", AppVersionMetadata.displayLabel)
         val v170 = AppChangelogRegistry.forVersion("1.7.0")!!
         assertEquals(9, v170.versionCode)
         assertTrue(v170.highlights(isIndonesian = true).size >= 5)

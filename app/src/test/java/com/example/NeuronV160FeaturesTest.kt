@@ -153,7 +153,7 @@ class NeuronV160FeaturesTest {
         assertEquals(7, v161.versionCode)
         assertTrue(v161.highlights(isIndonesian = true).size >= 4)
         assertTrue(v161.highlights(isIndonesian = false).size >= 4)
-        assertEquals("1.7.1", AppChangelogRegistry.latest.versionName)
-        assertEquals(10, AppChangelogRegistry.latest.versionCode)
+        assertEquals("1.7.2", AppChangelogRegistry.latest.versionName)
+        assertEquals(11, AppChangelogRegistry.latest.versionCode)
     }
 }

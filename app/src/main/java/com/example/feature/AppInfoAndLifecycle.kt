@@ -74,6 +74,21 @@ data class AppChangelogEntry(
 object AppChangelogRegistry {
     val entries: List<AppChangelogEntry> = listOf(
         AppChangelogEntry(
+            versionName = "1.7.2",
+            versionCode = 11,
+            dateLabel = "2026-12-21",
+            highlightsEn = listOf(
+                "Fixed: Stalled thinking streams now stop automatically after 60s, and relay tool_calls endings recover cleanly with one-tap Retry without Thinking.",
+                "Improved: Redesigned floating attachment menu with Camera, Photos, Files, MCP Plugins, and a Think toggle.",
+                "Improved: Cleaner floating pill chat header, readable response times (e.g. 51.3s), and expanded Rust core support for think-tag splitting and token counting.",
+            ),
+            highlightsId = listOf(
+                "Perbaikan Bug: Streaming yang macet saat berpikir kini otomatis berhenti setelah 60 detik, dan respons tool_calls ditangani rapi dengan tombol Ulangi tanpa Thinking.",
+                "Peningkatan: Menu lampiran melayang baru berisi Kamera, Foto, Berkas, Plugin MCP, dan tombol Thinking.",
+                "Peningkatan: Tampilan header pil mengambang lebih bersih, waktu respons mudah dibaca (misal 51.3s), serta perluasan inti Rust untuk pemisah tag thinking dan hitung token.",
+            ),
+        ),
+        AppChangelogEntry(
             versionName = "1.7.1",
             versionCode = 10,
             dateLabel = "2026-12-21",

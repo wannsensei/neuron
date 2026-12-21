@@ -355,4 +355,27 @@
     <string name="theme_corners_title">Radius Sudut</string>
     <string name="theme_bubble_title">Gaya Gelembung Chat</string>
     <string name="theme_density_title">Kepadatan Tata Letak</string>
+
+    <!-- v1.7.2 Menu Lampiran Melayang, Plugin MCP & Pemulihan Streaming -->
+    <string name="chat_attach_camera">Kamera</string>
+    <string name="chat_attach_photos">Foto</string>
+    <string name="chat_attach_files">Berkas</string>
+    <string name="chat_attach_plugins">Plugin MCP</string>
+    <string name="chat_attach_think">Thinking</string>
+    <string name="chat_attach_think_on">Aktif</string>
+    <string name="chat_attach_think_off">Mati</string>
+    <string name="chat_think_off_pill">Jawaban langsung · Thinking mati</string>
+    <string name="chat_mcp_active_pill">%1$d MCP aktif</string>
+    <string name="chat_camera_denied">Izin kamera dibutuhkan untuk mengambil foto.</string>
+    <string name="chat_camera_unavailable">Tidak dapat membuka kamera di perangkat ini.</string>
+    <string name="chat_retry">Ulangi</string>
+    <string name="chat_retry_no_think">Ulangi tanpa Thinking</string>
+    <string name="chat_thinking_stopped">Dihentikan setelah %1$s</string>
+    <string name="chat_mcp_sheet_title">Plugin MCP</string>
+    <string name="chat_mcp_sheet_subtitle">Aktifkan server MCP yang terhubung agar tool-nya tersedia di obrolan ini.</string>
+    <string name="chat_mcp_empty_title">Belum ada server MCP</string>
+    <string name="chat_mcp_empty_body">Tambahkan server MCP di Pengaturan → Alat &amp; MCP untuk memakai plugin eksternal.</string>
+    <string name="chat_mcp_manage_btn">Kelola Server MCP</string>
+    <string name="chat_mcp_clear_btn">Hapus pilihan</string>
+    <string name="chat_mcp_tools_count">%1$d tool</string>
 </resources>

@@ -1,8 +1,12 @@
 package com.example.ui.screens
 
+import android.Manifest
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.core.content.ContextCompat
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
@@ -20,6 +24,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -43,6 +48,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
+import com.example.core.common.DurationFormatter
 import com.example.core.database.ConversationEntity
 import com.example.core.database.MessageEntity
 import com.example.core.database.MessagePartEntity
@@ -55,6 +61,7 @@ import com.example.feature.NeuronViewModel
 import com.example.feature.PromptLibraryCodec
 import com.example.feature.ResolvedBranchNode
 import com.example.feature.setDefaultChatModel
+import com.example.integrations.providers.StreamRecoveryHelper
 import com.example.ui.components.*
 import com.example.ui.theme.BubbleStyle
 import com.example.ui.theme.LocalBubbleStyle
@@ -290,6 +297,10 @@ private fun ChatDetailPane(
     val providers by viewModel.providers.collectAsStateWithLifecycle()
     val kbs by viewModel.knowledgeBases.collectAsStateWithLifecycle()
     val pendingAttachment by viewModel.pendingAttachment.collectAsStateWithLifecycle()
+    val thinkModeEnabled by viewModel.thinkModeEnabled.collectAsStateWithLifecycle()
+    val activeMcpServerIds by viewModel.activeMcpServerIds.collectAsStateWithLifecycle()
+    val mcpServers by viewModel.mcpServers.collectAsStateWithLifecycle()
+    val allTools by viewModel.tools.collectAsStateWithLifecycle()
     val ttsPrefs by viewModel.ttsPrefs.collectAsStateWithLifecycle()
     val listState = rememberLazyListState()
 
@@ -369,7 +380,38 @@ private fun ChatDetailPane(
     val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) viewModel.attachFileFromUri(context, uri)
     }
+    var pendingCameraUri by remember { mutableStateOf<Uri?>(null) }
+    val cameraCaptureLauncher = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { saved ->
+        val uri = pendingCameraUri
+        pendingCameraUri = null
+        if (saved && uri != null) {
+            viewModel.attachFileFromUri(context, uri)
+        }
+    }
+    val cameraDeniedMsg = stringResource(R.string.chat_camera_denied)
+    val cameraUnavailableMsg = stringResource(R.string.chat_camera_unavailable)
+    fun launchCameraCapture() {
+        val uri = createTempCameraCaptureUri(context)
+        if (uri == null) {
+            viewModel.notify(cameraUnavailableMsg)
+            return
+        }
+        pendingCameraUri = uri
+        runCatching { cameraCaptureLauncher.launch(uri) }
+            .onFailure {
+                pendingCameraUri = null
+                viewModel.notify(cameraUnavailableMsg)
+            }
+    }
+    val cameraPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) {
+            launchCameraCapture()
+        } else {
+            viewModel.notify(cameraDeniedMsg)
+        }
+    }
     var showAttachMenu by remember { mutableStateOf(false) }
+    var showMcpSheet by remember { mutableStateOf(false) }
 
     // Non-fighting smart stick-to-bottom scroll tracking
     val density = LocalDensity.current
@@ -467,15 +509,28 @@ private fun ChatDetailPane(
         // Editorial Header
         Surface(
             color = MaterialTheme.colorScheme.surface,
-            tonalElevation = 1.dp,
-            border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant),
+            tonalElevation = 0.dp,
+            border = null,
         ) {
             Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 10.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                IconButton(onClick = { viewModel.openConversation(null) }) {
-                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(R.string.action_back))
+                Surface(
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.9f),
+                    border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
+                ) {
+                    IconButton(onClick = { viewModel.openConversation(null) }) {
+                        Icon(
+                            Icons.AutoMirrored.Rounded.ArrowBack,
+                            contentDescription = stringResource(R.string.action_back),
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
                 }
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
@@ -555,33 +610,58 @@ private fun ChatDetailPane(
                         }
                     }
                 }
-                IconButton(
-                    onClick = { showTtsSettingsSheet = true },
-                    modifier = Modifier.testTag("chat_tts_settings_button"),
+                // Notes-inspired floating pill capsule grouping secondary header actions
+                Surface(
+                    shape = RoundedCornerShape(999.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.9f),
+                    border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
                 ) {
-                    Icon(Icons.AutoMirrored.Rounded.VolumeUp, contentDescription = stringResource(R.string.tts_settings_title))
-                }
-                IconButton(
-                    onClick = { viewModel.openManageRoute(ManageRoute.PROMPT_LIBRARY) },
-                    modifier = Modifier.testTag("chat_prompts_button"),
-                ) {
-                    Icon(Icons.Rounded.AutoAwesome, contentDescription = stringResource(R.string.manage_prompts))
-                }
-                IconButton(
-                    onClick = {
-                        val md = viewModel.exportConversationMarkdown(conversation, currentModelName)
-                        launchMarkdownShare(context, conversation.title, md)
-                    },
-                    enabled = threadNodes.isNotEmpty(),
-                    modifier = Modifier.testTag("chat_export_button"),
-                ) {
-                    Icon(Icons.Rounded.Share, contentDescription = stringResource(R.string.chat_export_markdown))
-                }
-                IconButton(
-                    onClick = { showConfigSheet = true },
-                    modifier = Modifier.testTag("chat_settings_button"),
-                ) {
-                    Icon(Icons.Rounded.Tune, contentDescription = stringResource(R.string.chat_settings))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(
+                            onClick = { showTtsSettingsSheet = true },
+                            modifier = Modifier.testTag("chat_tts_settings_button"),
+                        ) {
+                            Icon(
+                                Icons.AutoMirrored.Rounded.VolumeUp,
+                                contentDescription = stringResource(R.string.tts_settings_title),
+                                modifier = Modifier.size(19.dp),
+                            )
+                        }
+                        IconButton(
+                            onClick = { viewModel.openManageRoute(ManageRoute.PROMPT_LIBRARY) },
+                            modifier = Modifier.testTag("chat_prompts_button"),
+                        ) {
+                            Icon(
+                                Icons.Rounded.AutoAwesome,
+                                contentDescription = stringResource(R.string.manage_prompts),
+                                modifier = Modifier.size(19.dp),
+                            )
+                        }
+                        IconButton(
+                            onClick = {
+                                val md = viewModel.exportConversationMarkdown(conversation, currentModelName)
+                                launchMarkdownShare(context, conversation.title, md)
+                            },
+                            enabled = threadNodes.isNotEmpty(),
+                            modifier = Modifier.testTag("chat_export_button"),
+                        ) {
+                            Icon(
+                                Icons.Rounded.Share,
+                                contentDescription = stringResource(R.string.chat_export_markdown),
+                                modifier = Modifier.size(19.dp),
+                            )
+                        }
+                        IconButton(
+                            onClick = { showConfigSheet = true },
+                            modifier = Modifier.testTag("chat_settings_button"),
+                        ) {
+                            Icon(
+                                Icons.Rounded.Tune,
+                                contentDescription = stringResource(R.string.chat_settings),
+                                modifier = Modifier.size(19.dp),
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -625,6 +705,7 @@ private fun ChatDetailPane(
                                 )
                             },
                             onRetry = { viewModel.retryMessage(msg) },
+                            onRetryNoThink = { viewModel.retryWithoutThinking(msg) },
                             onEdit = {
                                 editingMessage = msg
                                 editBuffer = msg.content
@@ -739,6 +820,74 @@ private fun ChatDetailPane(
             )
         }
 
+        // Compact active mode chips above composer (Think Off / Active MCP Plugins)
+        if (!thinkModeEnabled || activeMcpServerIds.isNotEmpty()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 2.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (!thinkModeEnabled) {
+                    Surface(
+                        onClick = { viewModel.setThinkModeEnabled(true) },
+                        shape = RoundedCornerShape(999.dp),
+                        color = MaterialTheme.colorScheme.secondaryContainer,
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag("chat_think_off_status_pill"),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Icon(
+                                Icons.Rounded.Bolt,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                                modifier = Modifier.size(14.dp),
+                            )
+                            Text(
+                                text = stringResource(R.string.chat_think_off_pill),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                            )
+                        }
+                    }
+                }
+                if (activeMcpServerIds.isNotEmpty()) {
+                    Surface(
+                        onClick = { showMcpSheet = true },
+                        shape = RoundedCornerShape(999.dp),
+                        color = MaterialTheme.colorScheme.primaryContainer,
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag("chat_mcp_active_status_pill"),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Icon(
+                                Icons.Rounded.Extension,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                modifier = Modifier.size(14.dp),
+                            )
+                            Text(
+                                text = stringResource(R.string.chat_mcp_active_pill, activeMcpServerIds.size),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
         // Editorial Composer
         Surface(
             color = MaterialTheme.colorScheme.surface,
@@ -755,37 +904,39 @@ private fun ChatDetailPane(
                         onClick = { showAttachMenu = true },
                         modifier = Modifier.testTag("chat_attach_button"),
                     ) {
-                        Icon(Icons.Rounded.AttachFile, contentDescription = stringResource(R.string.chat_attach))
+                        Icon(Icons.Rounded.AddCircleOutline, contentDescription = stringResource(R.string.chat_attach))
                     }
-                    DropdownMenu(
+                    ChatFloatingAttachmentMenu(
                         expanded = showAttachMenu,
-                        onDismissRequest = { showAttachMenu = false },
-                    ) {
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.chat_attach_photo)) },
-                            leadingIcon = { Icon(Icons.Rounded.Image, contentDescription = null) },
-                            onClick = {
-                                showAttachMenu = false
-                                photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-                            },
-                            modifier = Modifier.testTag("attach_photo_picker_item"),
-                        )
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.chat_attach_document)) },
-                            leadingIcon = { Icon(Icons.Rounded.Description, contentDescription = null) },
-                            onClick = {
-                                showAttachMenu = false
-                                filePicker.launch(
-                                    arrayOf(
-                                        "text/*",
-                                        "application/pdf",
-                                        "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-                                    ),
-                                )
-                            },
-                            modifier = Modifier.testTag("attach_document_saf_item"),
-                        )
-                    }
+                        onDismiss = { showAttachMenu = false },
+                        thinkEnabled = thinkModeEnabled,
+                        activeMcpCount = activeMcpServerIds.size,
+                        onCameraClick = {
+                            val granted = ContextCompat.checkSelfPermission(
+                                context,
+                                Manifest.permission.CAMERA,
+                            ) == PackageManager.PERMISSION_GRANTED
+                            if (granted) {
+                                launchCameraCapture()
+                            } else {
+                                cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+                            }
+                        },
+                        onPhotosClick = {
+                            photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                        },
+                        onFilesClick = {
+                            filePicker.launch(
+                                arrayOf(
+                                    "text/*",
+                                    "application/pdf",
+                                    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                                ),
+                            )
+                        },
+                        onPluginsClick = { showMcpSheet = true },
+                        onToggleThink = { viewModel.toggleThinkMode() },
+                    )
                 }
                 OutlinedTextField(
                     value = draft,
@@ -919,6 +1070,18 @@ private fun ChatDetailPane(
             localOnlyActive = conversation.privacyMode == "LOCAL_ONLY",
             onUpdatePrefs = { transform -> viewModel.updateTtsPrefs(transform) },
             onDismiss = { showTtsSettingsSheet = false },
+        )
+    }
+
+    if (showMcpSheet) {
+        McpPluginsPickerSheet(
+            servers = mcpServers,
+            tools = allTools,
+            activeServerIds = activeMcpServerIds,
+            onToggleServer = { id -> viewModel.toggleMcpServerForChat(id) },
+            onClearAll = { viewModel.clearActiveMcpServers() },
+            onOpenManageMcp = { viewModel.openManageRoute(ManageRoute.TOOLS_MCP) },
+            onDismiss = { showMcpSheet = false },
         )
     }
 
@@ -1184,12 +1347,12 @@ private fun ThinkingTraceCard(
 
     val chevronAngle by animateFloatAsState(targetValue = if (expanded) 180f else 0f, label = "thinking_chevron")
     val hasTraceText = !reasoningPart?.content.isNullOrBlank()
-    val durationLabel = String.format(Locale.US, "%.1fs", (liveElapsedMs / 100L) / 10f)
+    val durationLabel = DurationFormatter.formatLatency(liveElapsedMs)
 
-    val headerText = if (isActivelyThinking) {
-        stringResource(R.string.thinking_in_progress, durationLabel)
-    } else {
-        stringResource(R.string.thinking_completed, durationLabel)
+    val headerText = when {
+        isActivelyThinking -> stringResource(R.string.thinking_in_progress, durationLabel)
+        message.status == "TIMEOUT" -> stringResource(R.string.chat_thinking_stopped, durationLabel)
+        else -> stringResource(R.string.thinking_completed, durationLabel)
     }
 
     Surface(
@@ -1274,6 +1437,7 @@ private fun MessageBubble(
     onCopy: () -> Unit,
     onSpeak: () -> Unit,
     onRetry: () -> Unit,
+    onRetryNoThink: () -> Unit,
     onEdit: () -> Unit,
     onSwitchBranch: (Int) -> Unit,
     onCodeCopied: (String) -> Unit,
@@ -1495,29 +1659,83 @@ private fun MessageBubble(
                         }
                     }
 
-                    // Error / diagnostic notice
+                    // Error / diagnostic notice (calm surface for soft PARTIAL/TIMEOUT relay stops)
                     if (!message.errorMessage.isNullOrBlank()) {
+                        val isSoftNotice = message.status == "PARTIAL" || message.status == "TIMEOUT"
+                        val noticeBg = if (isSoftNotice) {
+                            MaterialTheme.colorScheme.surfaceContainerHighest
+                        } else {
+                            MaterialTheme.colorScheme.errorContainer
+                        }
+                        val noticeFg = if (isSoftNotice) {
+                            MaterialTheme.colorScheme.onSurface
+                        } else {
+                            MaterialTheme.colorScheme.onErrorContainer
+                        }
+                        val noticeIconTint = if (isSoftNotice) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.onErrorContainer
+                        }
                         Surface(
-                            color = MaterialTheme.colorScheme.errorContainer,
-                            shape = MaterialTheme.shapes.small,
+                            color = noticeBg,
+                            shape = MaterialTheme.shapes.medium,
+                            border = if (isSoftNotice) {
+                                BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant)
+                            } else {
+                                null
+                            },
                             modifier = Modifier.fillMaxWidth(),
                         ) {
-                            Row(
-                                modifier = Modifier.padding(10.dp),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalAlignment = Alignment.Top,
+                            Column(
+                                modifier = Modifier.padding(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
-                                Icon(
-                                    Icons.Rounded.Info,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onErrorContainer,
-                                    modifier = Modifier.size(16.dp).padding(top = 2.dp),
-                                )
-                                Text(
-                                    text = message.errorMessage,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onErrorContainer,
-                                )
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalAlignment = Alignment.Top,
+                                ) {
+                                    Icon(
+                                        imageVector = if (isSoftNotice) Icons.Rounded.HourglassBottom else Icons.Rounded.Info,
+                                        contentDescription = null,
+                                        tint = noticeIconTint,
+                                        modifier = Modifier.size(16.dp).padding(top = 2.dp),
+                                    )
+                                    Text(
+                                        text = message.errorMessage,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = noticeFg,
+                                    )
+                                }
+                                if (StreamRecoveryHelper.shouldShowRecoveryActions(message.status, message.errorMessage)) {
+                                    Row(
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        FilledTonalButton(
+                                            onClick = onRetry,
+                                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                            modifier = Modifier
+                                                .heightIn(min = 48.dp)
+                                                .testTag("message_recovery_retry_${message.id}"),
+                                        ) {
+                                            Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                                            Spacer(Modifier.width(6.dp))
+                                            Text(stringResource(R.string.chat_retry), style = MaterialTheme.typography.labelMedium)
+                                        }
+                                        OutlinedButton(
+                                            onClick = onRetryNoThink,
+                                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                            modifier = Modifier
+                                                .heightIn(min = 48.dp)
+                                                .testTag("message_recovery_retry_no_think_${message.id}"),
+                                        ) {
+                                            Icon(Icons.Rounded.Bolt, contentDescription = null, modifier = Modifier.size(16.dp))
+                                            Spacer(Modifier.width(6.dp))
+                                            Text(stringResource(R.string.chat_retry_no_think), style = MaterialTheme.typography.labelMedium)
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
@@ -1576,8 +1794,9 @@ private fun MessageBubble(
                         }
                         if (message.completionTokens != null || message.latencyMs != null) {
                             val estLabel = if (message.isTokensEstimated) "~" else ""
+                            val latencyLabel = DurationFormatter.formatLatency(message.latencyMs)
                             Text(
-                                text = "${message.latencyMs ?: 0}ms · ${estLabel}${message.completionTokens ?: 0} tok · ${message.status}",
+                                text = "$latencyLabel · ${estLabel}${message.completionTokens ?: 0} tok · ${message.status}",
                                 style = MonoCodeStyle,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f),
                                 maxLines = 1,
