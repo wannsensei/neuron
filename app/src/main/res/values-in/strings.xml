@@ -1,0 +1,355 @@
+<resources>
+    <string name="app_name">NEURON</string>
+    <string name="app_tagline">AI Kamu. Model Kamu. Pengetahuan Kamu.</string>
+
+    <!-- Navigation -->
+    <string name="nav_chat">Obrolan</string>
+    <string name="nav_knowledge">Pengetahuan</string>
+    <string name="nav_agents">Agen</string>
+    <string name="nav_workflows">Alur Kerja</string>
+    <string name="nav_manage">Pengaturan</string>
+
+    <!-- Shortcuts -->
+    <string name="shortcut_new_chat">Obrolan Baru</string>
+    <string name="shortcut_new_chat_long">Mulai percakapan baru di NEURON</string>
+    <string name="shortcut_knowledge">Pengetahuan</string>
+    <string name="shortcut_knowledge_long">Buka Basis Pengetahuan NEURON</string>
+
+    <!-- Actions -->
+    <string name="action_skip">Lewati</string>
+    <string name="action_back">Kembali</string>
+    <string name="action_next">Lanjut</string>
+    <string name="action_save">Simpan</string>
+    <string name="action_cancel">Batal</string>
+    <string name="action_create">Buat</string>
+    <string name="action_delete">Hapus</string>
+    <string name="action_import">Impor</string>
+    <string name="action_search">Cari</string>
+    <string name="action_done">Selesai</string>
+    <string name="action_configure_provider">Atur provider</string>
+
+    <!-- Labels -->
+    <string name="label_name">Nama</string>
+    <string name="label_description">Deskripsi</string>
+
+    <!-- Onboarding -->
+    <string name="onboarding_hero_desc">Ilustrasi arsitektur minimalis ruang kerja AI pribadi NEURON</string>
+    <string name="onboarding_welcome_title">Satu ruang kerja privat untuk semua AI milikmu</string>
+    <string name="onboarding_welcome_body">Hubungkan kunci API cloud milikmu sendiri, periksa model GGUF lokal, indeks dokumen pribadi, dan bangun agen reusable — tersimpan lokal di perangkatmu.</string>
+    <string name="onboarding_feat_providers_title">Hub Multi-Provider BYOK</string>
+    <string name="onboarding_feat_providers_body">Adapter native untuk OpenAI, Google Gemini, Anthropic, gateway OpenAI-compatible, dan endpoint HTTPS kustom.</string>
+    <string name="onboarding_feat_rag_title">Mesin Pengetahuan &amp; RAG</string>
+    <string name="onboarding_feat_rag_body">Impor TXT, Markdown, DOCX, dan PDF berbasis teks dengan sitasi sumber serta inspektor pencarian.</string>
+    <string name="onboarding_feat_agents_title">Agen, Alat &amp; Alur Kerja</string>
+    <string name="onboarding_feat_agents_body">Alat bawaan berizin, klien HTTP MCP, dan alur kerja otomatis berbasis WorkManager.</string>
+    <string name="onboarding_privacy_title">Lokal-utama &amp; transparan sejak awal</string>
+    <string name="onboarding_privacy_body">NEURON tidak menyertakan kunci API bersama dari developer dan tidak meneruskan prompt melalui server wajib.</string>
+    <string name="onboarding_byok_title">Bawa Kunci Sendiri (BYOK)</string>
+    <string name="onboarding_byok_body">Biaya API dan kuota sepenuhnya berada di akun provider milikmu sendiri.</string>
+    <string name="onboarding_vault_title">Brankas Android Keystore</string>
+    <string name="onboarding_vault_body">Kunci dienkripsi dengan AES-256-GCM dan dikecualikan dari log serta auto-backup Android.</string>
+    <string name="onboarding_nofallback_title">Tanpa Fallback Cloud Diam-diam</string>
+    <string name="onboarding_nofallback_body">Percakapan lokal dan model GGUF tidak akan pernah diam-diam dialihkan ke cloud.</string>
+    <string name="onboarding_setup_title">Pilih cara memulai</string>
+    <string name="onboarding_setup_body">Kamu bisa menambahkan provider, memeriksa model lokal, atau langsung menjelajahi ruang kerja sekarang.</string>
+    <string name="onboarding_choice_cloud_title">Tambah provider AI cloud</string>
+    <string name="onboarding_choice_cloud_body">Hubungkan OpenAI, Gemini, Anthropic, atau endpoint HTTPS kustom.</string>
+    <string name="onboarding_choice_local_title">Periksa AI Lokal (GGUF)</string>
+    <string name="onboarding_choice_local_body">Cek RAM/ABI perangkat dan impor header berkas GGUF.</string>
+    <string name="onboarding_choice_skip_title">Buka ruang kerja dulu</string>
+    <string name="onboarding_choice_skip_body">Masuk ke Obrolan, Pengetahuan, Agen, dan Alur Kerja sekarang.</string>
+    <string name="onboarding_open_workspace">Buka NEURON</string>
+
+    <!-- Chat -->
+    <string name="mode_local_only">Mode privasi Lokal-Saja aktif</string>
+    <string name="mode_hybrid_ready">Mode hibrida · %1$d model terkonfigurasi</string>
+    <string name="chat_new">Obrolan baru</string>
+    <string name="chat_no_model_banner_title">Belum ada model AI</string>
+    <string name="chat_no_model_banner_body">Tambahkan kunci provider BYOK atau impor model GGUF lokal untuk mulai membuat respons.</string>
+    <string name="chat_search_hint">Cari percakapan</string>
+    <string name="chat_empty_title">Ruang kerja siap digunakan</string>
+    <string name="chat_empty_body">Buat percakapan baru untuk mengobrol lewat provider cloud atau model lokal dengan opsi RAG dan memori.</string>
+    <string name="chat_default_model">Model default</string>
+    <string name="chat_no_model_selected">Belum memilih model</string>
+    <string name="chat_settings">Pengaturan percakapan</string>
+    <string name="chat_ready_title">Mulai percakapan</string>
+    <string name="chat_ready_body">Pesan disimpan lokal terlebih dahulu agar kegagalan jaringan tidak menghapus prompt kamu.</string>
+    <string name="chat_attach">Lampirkan berkas</string>
+    <string name="chat_input_hint">Tulis pesan ke NEURON…</string>
+    <string name="chat_send">Kirim pesan</string>
+    <string name="chat_select_model">Pilih model</string>
+    <string name="chat_use_memory">Sertakan memori berskope</string>
+    <string name="chat_use_rag">Gunakan Basis Pengetahuan (RAG)</string>
+    <string name="chat_edit_regenerate">Edit &amp; buat ulang</string>
+    <string name="privacy_local_only">Mode Lokal-Saja</string>
+    <string name="privacy_local_only_desc">Blokir semua permintaan keluar ke provider cloud secara global.</string>
+
+    <!-- Knowledge -->
+    <string name="kb_subtitle">Koleksi dokumen lokal &amp; sitasi</string>
+    <string name="kb_create">Buat basis pengetahuan</string>
+    <string name="kb_empty_title">Belum ada basis pengetahuan</string>
+    <string name="kb_empty_body">Kelompokkan dokumen TXT, Markdown, DOCX, atau PDF untuk pencarian konteks RAG.</string>
+    <string name="kb_no_docs_title">Belum ada dokumen terindeks</string>
+    <string name="kb_no_docs_body">Tekan Impor untuk menambahkan dokumen melalui Storage Access Framework.</string>
+    <string name="kb_inspector_title">Inspektor Retrieval</string>
+    <string name="kb_inspector_hint">Uji kueri pencarian…</string>
+
+    <!-- Agents -->
+    <string name="agents_subtitle">Instruksi reusable, KB &amp; izin alat</string>
+    <string name="agents_create">Buat agen</string>
+    <string name="agents_edit">Edit agen</string>
+    <string name="agents_empty_title">Belum ada agen kustom</string>
+    <string name="agents_empty_body">Buat asisten khusus dengan memori berskope, basis pengetahuan terlampir, dan izin alat minimal.</string>
+    <string name="agents_instructions">Instruksi sistem</string>
+    <string name="agents_attach_kb">Lampirkan basis pengetahuan</string>
+    <string name="agents_tool_perms">Alat yang diizinkan</string>
+    <string name="agents_test_chat">Uji obrolan</string>
+
+    <!-- Workflows -->
+    <string name="workflows_subtitle">Otomasi multi-langkah terukur &amp; riwayat</string>
+    <string name="workflows_create">Buat alur kerja</string>
+    <string name="workflows_empty_title">Belum ada alur kerja</string>
+    <string name="workflows_empty_body">Susun langkah berurutan atau kondisional lintas alat, retrieval RAG, dan agen.</string>
+    <string name="workflows_run_now">Jalankan sekarang</string>
+    <string name="workflows_history_title">Riwayat Eksekusi</string>
+
+    <!-- Manage -->
+    <string name="manage_subtitle">Provider, runtime, keamanan, sinkronisasi &amp; kustomisasi</string>
+    <string name="manage_providers">Provider &amp; API Hub</string>
+    <string name="manage_models">Manajer Model &amp; Router</string>
+    <string name="manage_local_ai">AI Lokal (GGUF)</string>
+    <string name="manage_memory">Mesin Memori</string>
+    <string name="manage_tools">Alat &amp; MCP</string>
+    <string name="manage_sync">Sinkronisasi Cloud</string>
+    <string name="manage_backup">Cadangan &amp; Pulihkan</string>
+    <string name="manage_observability">Pusat Observabilitas</string>
+    <string name="manage_modules">Modul Fitur</string>
+    <string name="manage_appearance">Tampilan &amp; Tema</string>
+    <string name="manage_security">Keamanan &amp; Privasi</string>
+    <string name="manage_about">Tentang NEURON</string>
+    <string name="manage_prompts">Pustaka Prompt</string>
+    <string name="manage_updates">Pembaruan &amp; Changelog</string>
+    <string name="manage_licenses">Lisensi</string>
+    <string name="manage_privacy_policy">Kebijakan Privasi</string>
+    <string name="manage_faq_help">FAQ &amp; Bantuan</string>
+    <string name="manage_external_storage">Folder Data Eksternal</string>
+    <string name="manage_language">Bahasa Aplikasi</string>
+    <string name="settings_cat_ai">AI &amp; Model</string>
+    <string name="settings_cat_agents">Agent &amp; Otomatisasi</string>
+    <string name="settings_cat_data">Data &amp; Penyimpanan</string>
+    <string name="settings_cat_appearance">Tampilan &amp; Bahasa</string>
+    <string name="settings_cat_info">Info &amp; Bantuan</string>
+    <string name="lang_system">Ikuti Sistem</string>
+    <string name="lang_id">Bahasa Indonesia</string>
+    <string name="lang_en">English</string>
+    <string name="tour_replay">Ulangi Tur Fitur</string>
+    <string name="tour_title">Tur Fitur Singkat</string>
+    <string name="tour_skip">Lewati Tur</string>
+    <string name="tour_start">Mengerti, Mulai Pakai</string>
+    <string name="setup_checklist_title">Setup Awal Singkat (Opsional)</string>
+    <string name="popup_changelog_title">NEURON v%1$s · Yang Baru</string>
+    <string name="popup_update_weekly_note">Muncul maksimal 1x setiap 7 hari.</string>
+    <string name="popup_close">Tutup</string>
+
+    <string name="prompt_library_subtitle">Kumpulan template dengan pemicu / di chat</string>
+    <string name="prompt_search_hint">Cari template atau /perintah</string>
+    <string name="prompt_create">Tambah prompt</string>
+    <string name="prompt_reset_defaults">Kembalikan awal</string>
+    <string name="prompt_empty_title">Template tidak ditemukan</string>
+    <string name="prompt_empty_body">Catat perintah andalan lalu panggil cepat memakai /.</string>
+    <string name="prompt_use_in_chat">Gunakan</string>
+
+    <string name="chat_export_markdown">Kirim format Markdown</string>
+    <string name="chat_voice_input">Dikte suara</string>
+    <string name="chat_voice_listening">Merekam… ketuk lagi untuk selesai</string>
+    <string name="chat_voice_unavailable">Perangkat belum mendukung pengenalan suara.</string>
+    <string name="chat_voice_denied">Berikan izin mikrofon agar bisa mendikte pesan.</string>
+    <string name="chat_stop_speaking">Berhenti membaca</string>
+    <string name="chat_read_aloud">Bacakan teks</string>
+    <string name="chat_search_matches">%1$d hasil</string>
+
+    <string name="workflow_duplicate">Salin alur kerja</string>
+
+    <string name="analytics_today">Hari ini</string>
+    <string name="analytics_7d">Seminggu</string>
+    <string name="analytics_all">Keseluruhan</string>
+    <string name="analytics_total_tokens">Jumlah Token</string>
+    <string name="analytics_est_cost">Perkiraan Biaya</string>
+    <string name="analytics_avg_latency">Rata-rata Waktu</string>
+    <string name="analytics_success_rate">Tingkat Berhasil</string>
+    <string name="analytics_model_breakdown">Statistik per Model</string>
+    <string name="analytics_empty_body">Mulai obrolan untuk melihat catatan token, waktu respons, dan perkiraan biaya.</string>
+    <string name="analytics_logs_title">Catatan Permintaan</string>
+
+    <!-- Multi-Agent Teams -->
+    <string name="teams_tab_label">Tim</string>
+    <string name="teams_header_hint">Beberapa peran bekerja sama dalam satu misi</string>
+    <string name="teams_subtitle">Gabungkan peran kustom, model, dan basis pengetahuan dengan batas panggilan fleksibel per tim.</string>
+    <string name="teams_presets_label">Preset 1-Klik</string>
+    <string name="teams_create">Buat tim</string>
+    <string name="teams_edit">Edit tim</string>
+    <string name="teams_empty_title">Belum ada tim agent</string>
+    <string name="teams_empty_body">Pilih preset di atas atau susun peran sendiri untuk berkolaborasi dalam mode Pipeline, Roundtable, atau Coordinator.</string>
+    <string name="teams_history_title">Riwayat Sesi</string>
+    <string name="teams_limits_summary">%1$d putaran · maks %2$d panggilan · %3$d tok/giliran</string>
+    <string name="teams_launch">Buka Ruang</string>
+    <string name="teams_mode_label">Mode Kolaborasi</string>
+    <string name="teams_final_synthesis">Tambahkan tahap rangkuman akhir</string>
+    <string name="teams_synth_hint">Instruksi perangkum akhir (opsional)</string>
+    <string name="teams_roles_header">Peran Tim (%1$d)</string>
+    <string name="teams_add_role">Tambah peran</string>
+    <string name="teams_mission_label">Misi Tim</string>
+    <string name="teams_mission_hint">Jelaskan tugas yang ingin diselesaikan bersama…</string>
+    <string name="teams_start">Mulai Tim</string>
+    <string name="teams_stop">Stop</string>
+    <string name="teams_active_role">Bekerja: %1$s</string>
+    <string name="teams_room_empty_title">Siap berkolaborasi</string>
+    <string name="teams_room_empty_body">Masukkan misi di atas lalu tekan Mulai Tim untuk melihat tiap peran berkontribusi bertahap.</string>
+    <string name="teams_final_answer">Jawaban Akhir Tim</string>
+    <string name="teams_continue_chat">Lanjut di Chat</string>
+    <string name="manage_teams">Tim Multi-Agent</string>
+
+    <!-- App Updates & Signing -->
+    <string name="update_section_title">Pembaruan &amp; Cadangan Cepat</string>
+    <string name="update_section_subtitle">Memeriksa GitHub Releases lewat HTTPS, memverifikasi ukuran dan sertifikat SHA-256 APK, lalu membuka Android Package Installer.</string>
+    <string name="update_check_button">Periksa Pembaruan</string>
+    <string name="update_quick_backup">Buat Cadangan</string>
+    <string name="update_up_to_date">Sudah terbaru (v%1$s)</string>
+    <string name="update_no_release_yet">Belum ada GitHub Release yang terbit</string>
+    <string name="update_blocked_local_only">Pengecekan pembaruan dijeda karena mode privasi Local-Only aktif.</string>
+    <string name="update_check_error">Gagal memeriksa pembaruan: %1$s</string>
+    <string name="update_available_title">Versi baru tersedia: %1$s</string>
+    <string name="update_open_releases">Buka Halaman Rilis</string>
+    <string name="update_signing_title">Sidik Jari SHA-256 Sertifikat Penandatangan</string>
+    <string name="update_signing_note">Pembaruan langsung tanpa hapus data berhasil jika APK lama dan baru memiliki Sidik Jari SHA-256 Sertifikat Penandatangan yang sama dan versionCode lebih tinggi.</string>
+    <string name="update_sig_verified">Sertifikat Terverifikasi</string>
+    <string name="update_sig_custom">Sertifikat Rilis</string>
+    <string name="db_schema_pill">Skema Database v%1$d</string>
+    <string name="update_banner_title">Diperbarui ke NEURON v%1$s</string>
+    <string name="update_banner_body">Berhasil naik versi dari %1$s. Riwayat chat, provider, prompt, dan tim lokalmu tetap aman.</string>
+    <string name="update_banner_db_upgraded">Skema database lokal berhasil dinaikkan aman dari v%1$d ke v%2$d.</string>
+    <string name="update_download_install">Unduh &amp; Pasang APK</string>
+    <string name="update_downloading_progress">Mengunduh APK… %1$d%% (%2$s)</string>
+    <string name="update_verifying_apk">Memeriksa ukuran &amp; sertifikat SHA-256…</string>
+    <string name="update_verified_ready">Ukuran &amp; sertifikat SHA-256 cocok. Siap dipasang.</string>
+    <string name="update_install_now">Pasang Sekarang</string>
+    <string name="update_allow_install_title">Izinkan Pemasangan Aplikasi</string>
+    <string name="update_allow_install_body">Aktifkan \"Izinkan dari sumber ini\" untuk NEURON di Pengaturan Android, lalu kembali dan tekan Pasang Sekarang.</string>
+    <string name="update_allow_install_btn">Buka Pengaturan Izin</string>
+
+    <!-- Chat Attachments & Runtime Permissions -->
+    <string name="chat_attach_photo">Pilih foto (Photo Picker)</string>
+    <string name="chat_attach_document">Lampirkan dokumen (Berkas)</string>
+    <string name="notif_channel_workflow_name">Notifikasi Alur Kerja</string>
+    <string name="notif_channel_workflow_desc">Notifikasi opsional saat alur kerja terjadwal di latar belakang selesai.</string>
+    <string name="notif_workflow_finished">Alur kerja selesai dengan status: %1$s</string>
+
+    <string name="perm_os_dialog_next_note">Tekan Lanjut untuk membuka dialog izin resmi dari sistem Android.</string>
+    <string name="perm_open_app_settings">Pengaturan Aplikasi</string>
+    <string name="perm_mic_title">Mikrofon untuk Dikte Suara</string>
+    <string name="perm_mic_rationale">NEURON hanya memakai mikrofon saat kamu mengetuk tombol mik untuk mendikte pesan lewat Pengenalan Suara Android. Obrolan teks dan alat lain tetap berjalan tanpa izin ini.</string>
+    <string name="perm_mic_permanently_denied">Izin mikrofon ditolak permanen atau dimatikan. Kamu tetap bisa mengetik dan melampirkan berkas, atau mengaktifkan Mikrofon lagi di Pengaturan Aplikasi Android.</string>
+    <string name="perm_notif_title">Notifikasi Alur Kerja Selesai</string>
+    <string name="perm_notif_rationale">Izinkan notifikasi Android hanya jika kamu ingin pemberitahuan saat alur kerja latar belakang selesai.</string>
+    <string name="perm_notif_permanently_denied">Notifikasi diblokir di Pengaturan Android. Alur kerja tetap berjalan dan mencatat riwayat di aplikasi, atau kamu dapat menyalakannya kembali di Pengaturan Aplikasi.</string>
+    <string name="perm_notif_denied">Izin notifikasi belum diberikan. Riwayat eksekusi tetap tersimpan di dalam NEURON.</string>
+    <string name="perm_notif_workflow_toggle">Beri notifikasi saat alur kerja latar selesai</string>
+    <string name="perm_section_title">Izin Aplikasi &amp; Privasi OS</string>
+    <string name="perm_section_subtitle">Semua izin bersifat opsional dan hanya diminta saat kamu memakai fitur terkait—tidak pernah saat aplikasi pertama kali dibuka.</string>
+    <string name="perm_manage_btn">Atur</string>
+    <string name="perm_grant_btn">Aktifkan</string>
+    <string name="perm_media_title">Foto, Dokumen &amp; Berkas GGUF</string>
+    <string name="perm_media_zero_perm">Tanpa izin penyimpanan luas (Android Photo Picker &amp; SAF)</string>
+    <string name="perm_status_granted">Diizinkan</string>
+    <string name="perm_status_not_requested">Belum diminta (opsional)</string>
+    <string name="perm_status_denied">Ditolak (bisa diminta saat dipakai)</string>
+    <string name="perm_status_permanently_denied">Diblokir di Pengaturan Android</string>
+    <string name="perm_status_auto_api">Diizinkan otomatis pada Android 12 ke bawah</string>
+
+    <!-- v1.6.2 Suara, TTS, Pemilih Model, Provider & Izin Onboarding -->
+    <string name="chat_voice_no_match">Suara tidak terdengar jelas. Ketuk mikrofon lalu coba lagi.</string>
+    <string name="tts_synthesizing_cloud">Membuat suara Cloud…</string>
+    <string name="tts_status_playing">Sedang membacakan</string>
+    <string name="tts_status_paused">Dijeda</string>
+    <string name="tts_pause">Jeda</string>
+    <string name="tts_resume">Lanjutkan</string>
+    <string name="tts_settings_title">Pengaturan Suara &amp; TTS</string>
+    <string name="tts_auto_read_title">Bacakan balasan AI otomatis</string>
+    <string name="tts_auto_read_body">Otomatis membacakan balasan asisten yang sudah selesai di sesi ini.</string>
+    <string name="tts_engine_label">Mesin Suara (TTS)</string>
+    <string name="tts_engine_local">Suara Perangkat (Lokal)</string>
+    <string name="tts_engine_cloud">Suara Cloud (OpenAI)</string>
+    <string name="tts_cloud_blocked_local_only">Suara Cloud dinonaktifkan selama mode privasi Local-Only aktif.</string>
+    <string name="tts_speed_label">Kecepatan Bicara</string>
+    <string name="tts_cloud_voice_label">Karakter Suara Cloud</string>
+    <string name="tts_cloud_no_provider">Tambahkan provider OpenAI / OpenAI-compatible di Pengaturan → Provider untuk memakai Suara Cloud.</string>
+    <string name="tts_cloud_provider_label">Provider Suara Cloud</string>
+    <string name="tts_cloud_failed">Suara Cloud gagal—beralih ke Suara Perangkat Lokal.</string>
+    <string name="tts_local_unavailable">Mesin Text-to-Speech perangkat tidak tersedia.</string>
+
+    <string name="model_picker_search_hint">Cari nama model atau provider…</string>
+    <string name="model_picker_all_providers">Semua provider</string>
+    <string name="model_picker_no_match_title">Model tidak ditemukan</string>
+    <string name="model_picker_no_match_body">Coba hapus kata kunci pencarian atau pilih filter provider lain.</string>
+    <string name="model_set_default">Jadikan utama</string>
+
+    <string name="provider_add_action">Tambah Provider</string>
+    <string name="provider_quick_add_title">Tambah Provider atau Endpoint Kustom</string>
+    <string name="provider_quick_add_subtitle">Pilih dari %1$d preset terkurasi atau masukkan URL OpenAI-compatible kustom.</string>
+    <string name="provider_mode_preset">Pilih Preset</string>
+    <string name="provider_mode_custom">Custom Endpoint</string>
+    <string name="provider_empty_title">Belum ada provider</string>
+    <string name="provider_empty_body">Tekan Pilih Preset di atas (OpenAI, Gemini, Anthropic, DeepSeek, Qwen, Ollama) atau Custom Endpoint.</string>
+    <string name="provider_configured_section">Provider Terkonfigurasi (%1$d)</string>
+    <string name="provider_allow_local_http">Izinkan HTTP lokal / LAN (tidak aman untuk server publik)</string>
+    <string name="provider_select_preset_title">Pilih Preset Provider</string>
+    <string name="provider_preset_search_hint">Cari preset (misal DeepSeek, Qwen, Groq)…</string>
+
+    <string name="onboarding_perms_title">Izin Opsional</string>
+    <string name="onboarding_perms_body">NEURON tetap berjalan tanpa izin tambahan. Aktifkan hanya yang ingin kamu pakai:</string>
+
+    <!-- v1.7.0 Thinking, Code Playground, Editorial Chat & Theme Studio -->
+    <string name="thinking_in_progress">Berpikir… %1$s</string>
+    <string name="thinking_completed">Berpikir selama %1$s</string>
+    <string name="chat_jump_latest">Ke terbaru</string>
+    <string name="chat_jump_streaming">Balasan baru · Turun</string>
+    <string name="starter_portfolio_title">Web Portfolio Interaktif</string>
+    <string name="starter_portfolio_subtitle">Satu file HTML/CSS/JS siap dijalankan di Playground</string>
+    <string name="starter_calc_title">Kalkulator Bunga Majemuk</string>
+    <string name="starter_calc_subtitle">Slider interaktif dengan ringkasan visual instan</string>
+    <string name="starter_svg_title">Diagram Arsitektur SVG</string>
+    <string name="starter_svg_subtitle">Grafis vektor bersih langsung tampil di chat</string>
+
+    <string name="code_wrap_toggle">Wrap</string>
+    <string name="code_line_count">%1$d baris</string>
+
+    <string name="playground_tab_preview">Pratinjau</string>
+    <string name="playground_tab_code">Kode</string>
+    <string name="playground_tab_console">Konsol</string>
+    <string name="playground_reload">Muat ulang</string>
+    <string name="playground_apply_rerun">Terapkan &amp; Jalankan</string>
+    <string name="playground_clear_console">Bersihkan</string>
+    <string name="playground_console_summary">%1$d log · %2$d error</string>
+    <string name="playground_console_empty">Belum ada log konsol atau error runtime.</string>
+    <string name="playground_copy">Salin</string>
+    <string name="playground_save">Simpan berkas</string>
+    <string name="playground_share">Bagikan kode</string>
+    <string name="playground_fix_in_chat">Perbaiki di Chat</string>
+    <string name="playground_iterate_in_chat">Lanjutkan di Chat</string>
+    <string name="playground_artifacts_title">Artefak di Chat Ini (%1$d)</string>
+    <string name="playground_local_only_cdn_note">Mode Lokal-Saja aktif: skrip CDN eksternal (React/Mermaid) diblokir demi privasi.</string>
+
+    <string name="theme_reset">Reset</string>
+    <string name="theme_preview_label">Pratinjau Langsung</string>
+    <string name="theme_mode_title">Mode Tema</string>
+    <string name="theme_amoled_title">AMOLED Hitam Pekat</string>
+    <string name="theme_amoled_desc">Latar hitam murni #000000 saat mode gelap untuk hemat baterai OLED.</string>
+    <string name="theme_accent_title">Palet Warna Aksen</string>
+    <string name="theme_custom_hex_title">Warna Aksen Kustom</string>
+    <string name="theme_custom_hex_error">Gunakan kode heks 6 digit, misal #6366F1</string>
+    <string name="theme_font_title">Tipografi</string>
+    <string name="theme_font_scale_title">Ukuran Teks</string>
+    <string name="theme_corners_title">Radius Sudut</string>
+    <string name="theme_bubble_title">Gaya Gelembung Chat</string>
+    <string name="theme_density_title">Kepadatan Tata Letak</string>
+</resources>

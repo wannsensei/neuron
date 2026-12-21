@@ -1,0 +1,407 @@
+name: Build Android APK
+
+on:
+  push:
+    branches: [ main, master ]
+    tags: [ "v*" ]
+  pull_request:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  DEFAULT_PINNED_SHA256: "0B:2E:74:AC:78:4D:16:7D:70:41:17:02:CF:D4:B2:82:D0:61:DB:A4:1B:D3:92:25:E8:D5:BB:36:83:29:E4:A9"
+
+jobs:
+  build-debug-apk:
+    name: Internal Debug Build & Unit Tests
+    runs-on: ubuntu-latest
+    outputs:
+      version_name: ${{ steps.app_meta.outputs.version_name }}
+      version_code: ${{ steps.app_meta.outputs.version_code }}
+      debug_apk_filename: ${{ steps.app_meta.outputs.debug_apk_filename }}
+      release_apk_filename: ${{ steps.app_meta.outputs.release_apk_filename }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Read app version metadata
+        id: app_meta
+        run: |
+          VER_NAME="$(grep -E 'versionName\s*=' app/build.gradle.kts | head -n 1 | sed -E 's/.*"([^"]+)".*/\1/')"
+          VER_CODE="$(grep -E 'versionCode\s*=' app/build.gradle.kts | head -n 1 | sed -E 's/[^0-9]*([0-9]+).*/\1/')"
+          VER_NAME="${VER_NAME:-1.0.0}"
+          VER_CODE="${VER_CODE:-1}"
+          echo "version_name=${VER_NAME}" >> "$GITHUB_OUTPUT"
+          echo "version_code=${VER_CODE}" >> "$GITHUB_OUTPUT"
+          echo "debug_apk_filename=NEURON-v${VER_NAME}-build${VER_CODE}-debug-internal.apk" >> "$GITHUB_OUTPUT"
+          echo "release_apk_filename=NEURON-v${VER_NAME}-build${VER_CODE}-release.apk" >> "$GITHUB_OUTPUT"
+          echo "Detected NEURON v${VER_NAME} (versionCode=${VER_CODE})"
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: gradle
+
+      - name: Accept Android SDK licenses
+        run: |
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
+          SDKMANAGER="$(command -v sdkmanager || ls "$SDK_ROOT"/cmdline-tools/*/bin/sdkmanager 2>/dev/null | tail -n 1 || true)"
+          if [ -n "$SDKMANAGER" ]; then
+            yes | "$SDKMANAGER" --licenses > /dev/null 2>&1 || true
+          fi
+
+      - name: Restore pinned debug keystore and verify Signing Certificate SHA-256
+        env:
+          DEBUG_KEYSTORE_BASE64: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}
+          DEBUG_KEYSTORE_SHA256: ${{ secrets.DEBUG_KEYSTORE_SHA256 }}
+        run: |
+          if [ -n "$DEBUG_KEYSTORE_BASE64" ]; then
+            echo "Restoring debug.keystore from GitHub Secret DEBUG_KEYSTORE_BASE64"
+            printf '%s' "$DEBUG_KEYSTORE_BASE64" | tr -d '\r\n ' | base64 --decode > debug.keystore
+          elif [ -f debug.keystore.base64 ] && [ -s debug.keystore.base64 ]; then
+            echo "Restoring debug.keystore from repository file debug.keystore.base64"
+            tr -d '\r\n ' < debug.keystore.base64 | base64 --decode > debug.keystore
+          else
+            echo "::error::Neither DEBUG_KEYSTORE_BASE64 nor debug.keystore.base64 was found."
+            exit 1
+          fi
+
+          ACTUAL_SHA="$(keytool -list -v -keystore debug.keystore -storepass android -alias androiddebugkey 2>/dev/null | grep -m1 'SHA256:' | sed 's/.*SHA256:[[:space:]]*//' | tr -d '[:space:]' | tr 'a-f' 'A-F')"
+          TARGET_SHA="${DEBUG_KEYSTORE_SHA256:-$DEFAULT_PINNED_SHA256}"
+          EXPECTED_SHA="$(echo "$TARGET_SHA" | sed -E 's/.*SHA256:[[:space:]]*//I' | tr -d '[:space:]' | tr 'a-f' 'A-F')"
+          echo "Debug Keystore Signing Certificate SHA-256: $ACTUAL_SHA"
+          echo "EXPECTED_DEBUG_APK_SHA256=$EXPECTED_SHA" >> "$GITHUB_ENV"
+          if [ "$ACTUAL_SHA" != "$EXPECTED_SHA" ]; then
+            echo "::error::Debug keystore SHA-256 mismatch! Expected $EXPECTED_SHA but got $ACTUAL_SHA"
+            exit 1
+          fi
+
+      - name: Grant execute permission for gradlew
+        run: chmod +x gradlew
+
+      - name: Release Acceptance Gate - Run Unit & Robolectric Tests
+        run: ./gradlew :app:testDebugUnitTest --no-daemon
+
+      - name: Build Internal Debug APK
+        run: ./gradlew :app:assembleDebug --no-daemon
+
+      - name: Verify Internal Debug APK & Record Metrics
+        run: |
+          APK_FILE="$(ls app/build/outputs/apk/debug/*.apk | head -n 1)"
+          APKSIGNER="$(ls "$ANDROID_HOME"/build-tools/*/apksigner 2>/dev/null | tail -n 1 || true)"
+          if [ -n "$APKSIGNER" ]; then
+            CERT_HEX="$("$APKSIGNER" verify --print-certs "$APK_FILE" | grep -m1 'SHA-256 digest:' | awk '{print $NF}' | tr 'a-f' 'A-F')"
+            EXPECTED_HEX="$(echo "$EXPECTED_DEBUG_APK_SHA256" | tr -d ': ' | tr 'a-f' 'A-F')"
+            echo "Debug APK Cert SHA-256: $CERT_HEX"
+            if [ "$CERT_HEX" != "$EXPECTED_HEX" ]; then
+              echo "::error::Built Debug APK signature mismatch! Expected $EXPECTED_HEX but got $CERT_HEX"
+              exit 1
+            fi
+          fi
+          mkdir -p debug-output
+          cp "$APK_FILE" "debug-output/${{ steps.app_meta.outputs.debug_apk_filename }}"
+          python3 - "$APK_FILE" >> "$GITHUB_STEP_SUMMARY" <<'PY'
+          import os, sys, zipfile
+          path = sys.argv[1]
+          with zipfile.ZipFile(path) as zf:
+              dex = [i for i in zf.infolist() if i.filename.startswith("classes") and i.filename.endswith(".dex")]
+          apk_bytes = os.path.getsize(path)
+          dex_bytes = sum(i.file_size for i in dex)
+          print("### Internal Debug APK Metrics (Not Published as Production Release)")
+          print(f"- APK Size: {apk_bytes} bytes ({apk_bytes / (1024*1024):.2f} MB)")
+          print(f"- DEX Files: {len(dex)} ({dex_bytes} bytes uncompressed)")
+          PY
+
+      - name: Upload Internal Debug APK Artifact Only
+        uses: actions/upload-artifact@v4
+        with:
+          name: neuron-internal-debug
+          path: debug-output/*.apk
+          retention-days: 14
+          if-no-files-found: error
+
+  build-release-apk:
+    name: Production Release Build (R8 + debuggable=false)
+    if: github.event_name != 'pull_request'
+    needs: build-debug-apk
+    runs-on: ubuntu-latest
+    outputs:
+      release_ready: ${{ steps.verify_release.outputs.release_ready || 'false' }}
+      release_sha256_colon: ${{ steps.verify_release.outputs.sha256_colon }}
+      release_apk_bytes: ${{ steps.verify_release.outputs.apk_bytes }}
+      release_dex_count: ${{ steps.verify_release.outputs.dex_count }}
+    steps:
+      - name: Check Production Signing Secrets (Never Fall Back to Debug or Generate New Keys)
+        id: check_secrets
+        env:
+          KS_B64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+          SP_VAL: ${{ secrets.STORE_PASSWORD }}
+          KP_VAL: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          MISSING=""
+          [ -n "$KS_B64" ] || MISSING="${MISSING} RELEASE_KEYSTORE_BASE64"
+          [ -n "$SP_VAL" ] || MISSING="${MISSING} STORE_PASSWORD"
+          [ -n "$KP_VAL" ] || MISSING="${MISSING} KEY_PASSWORD"
+          if [ -n "$MISSING" ]; then
+            echo "has_secrets=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::Production release skipped — missing GitHub Secrets:${MISSING}. Debug APK was kept as internal artifact only and NOT published as production."
+            {
+              echo "### Production Release Skipped (Missing Signing Configuration)"
+              echo "Missing repository secrets:\`${MISSING}\`."
+              echo ""
+              echo "- **Policy:** Debug APKs are never published as production GitHub Releases, and CI never auto-generates an unauthorized keystore."
+              echo "- **Action required:** Configure \`RELEASE_KEYSTORE_BASE64\`, \`STORE_PASSWORD\`, \`KEY_PASSWORD\`, and \`EXPECTED_RELEASE_SHA256\`."
+            } >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "has_secrets=true" >> "$GITHUB_OUTPUT"
+            echo "All required production signing secrets are configured."
+          fi
+
+      - name: Checkout repository
+        if: steps.check_secrets.outputs.has_secrets == 'true'
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        if: steps.check_secrets.outputs.has_secrets == 'true'
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: gradle
+
+      - name: Accept Android SDK licenses
+        if: steps.check_secrets.outputs.has_secrets == 'true'
+        run: |
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
+          SDKMANAGER="$(command -v sdkmanager || ls "$SDK_ROOT"/cmdline-tools/*/bin/sdkmanager 2>/dev/null | tail -n 1 || true)"
+          if [ -n "$SDKMANAGER" ]; then
+            yes | "$SDKMANAGER" --licenses > /dev/null 2>&1 || true
+          fi
+
+      - name: Decode Release Keystore & Verify Certificate Continuity
+        if: steps.check_secrets.outputs.has_secrets == 'true'
+        env:
+          RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          EXPECTED_RELEASE_SHA256: ${{ secrets.EXPECTED_RELEASE_SHA256 }}
+        run: |
+          KS_PATH="$RUNNER_TEMP/release-upload.jks"
+          printf '%s' "$RELEASE_KEYSTORE_BASE64" | tr -d '\r\n ' | base64 --decode > "$KS_PATH"
+          echo "KEYSTORE_PATH=$KS_PATH" >> "$GITHUB_ENV"
+
+          ACTUAL_SHA="$(keytool -list -v -keystore "$KS_PATH" -storepass "$STORE_PASSWORD" -alias upload 2>/dev/null | grep -m1 'SHA256:' | sed 's/.*SHA256:[[:space:]]*//' | tr -d '[:space:]' | tr 'a-f' 'A-F')"
+          if [ -z "$ACTUAL_SHA" ]; then
+            echo "::error::Alias 'upload' not found or invalid STORE_PASSWORD in RELEASE_KEYSTORE_BASE64."
+            exit 1
+          fi
+          TARGET_SHA="${EXPECTED_RELEASE_SHA256:-$DEFAULT_PINNED_SHA256}"
+          EXPECTED_SHA="$(echo "$TARGET_SHA" | sed -E 's/.*SHA256:[[:space:]]*//I' | tr -d '[:space:]' | tr 'a-f' 'A-F')"
+          echo "Release Keystore Signing Certificate SHA-256: $ACTUAL_SHA"
+          if [ "$ACTUAL_SHA" != "$EXPECTED_SHA" ]; then
+            echo "::error::Release certificate continuity check failed! Expected $EXPECTED_SHA but got $ACTUAL_SHA. Refusing to publish unverified certificate."
+            exit 1
+          fi
+          echo "EXPECTED_REL_HEX=$(echo "$EXPECTED_SHA" | tr -d ':')" >> "$GITHUB_ENV"
+          echo "EXPECTED_REL_COLON=$ACTUAL_SHA" >> "$GITHUB_ENV"
+
+      - name: Build Production Release APK (R8 Minified, debuggable=false)
+        if: steps.check_secrets.outputs.has_secrets == 'true'
+        env:
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          chmod +x gradlew
+          ./gradlew :app:assembleRelease --no-daemon
+
+      - name: Release Acceptance Gate - Verify Release APK Signature, debuggable=false & Metrics
+        id: verify_release
+        if: steps.check_secrets.outputs.has_secrets == 'true'
+        run: |
+          APK_FILE="$(ls app/build/outputs/apk/release/*.apk | head -n 1)"
+          APKSIGNER="$(ls "$ANDROID_HOME"/build-tools/*/apksigner 2>/dev/null | tail -n 1 || true)"
+          AAPT2="$(ls "$ANDROID_HOME"/build-tools/*/aapt2 2>/dev/null | tail -n 1 || true)"
+
+          if [ -z "$APKSIGNER" ]; then
+            echo "::error::apksigner not found; cannot verify production APK signature."
+            exit 1
+          fi
+          CERT_HEX="$("$APKSIGNER" verify --print-certs "$APK_FILE" | grep -m1 'SHA-256 digest:' | awk '{print $NF}' | tr 'a-f' 'A-F')"
+          if [ "$CERT_HEX" != "$EXPECTED_REL_HEX" ]; then
+            echo "::error::Release APK certificate mismatch! Expected $EXPECTED_REL_HEX but got $CERT_HEX"
+            exit 1
+          fi
+
+          if [ -n "$AAPT2" ]; then
+            if "$AAPT2" dump badging "$APK_FILE" | grep -q "application-debuggable"; then
+              echo "::error::Release APK has application-debuggable enabled! Blocking release."
+              exit 1
+            fi
+          fi
+
+          python3 - "$APK_FILE" >> "$GITHUB_OUTPUT" <<'PY'
+          import os, sys, zipfile
+          path = sys.argv[1]
+          with zipfile.ZipFile(path) as zf:
+              dex = [i for i in zf.infolist() if i.filename.startswith("classes") and i.filename.endswith(".dex")]
+          print(f"apk_bytes={os.path.getsize(path)}")
+          print(f"dex_count={len(dex)}")
+          PY
+          echo "sha256_colon=${EXPECTED_REL_COLON}" >> "$GITHUB_OUTPUT"
+          echo "release_ready=true" >> "$GITHUB_OUTPUT"
+
+          mkdir -p release-output
+          cp "$APK_FILE" "release-output/${{ needs.build-debug-apk.outputs.release_apk_filename }}"
+
+      - name: Upload Production Release APK Artifact
+        if: steps.check_secrets.outputs.has_secrets == 'true' && steps.verify_release.outputs.release_ready == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: neuron-production-release
+          path: release-output/*.apk
+          if-no-files-found: error
+
+  publish-production-release:
+    name: Auto-Commit Changelog & Publish GitHub Release
+    if: needs.build-release-apk.outputs.release_ready == 'true' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master' || startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch')
+    needs: [build-debug-apk, build-release-apk]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout repository (full history for auto-commit)
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Download Verified Production Release APK
+        uses: actions/download-artifact@v4
+        with:
+          name: neuron-production-release
+          path: release-assets
+
+      - name: Generate Audited Release Notes & CHANGELOG.md
+        env:
+          VERSION_NAME: ${{ needs.build-debug-apk.outputs.version_name }}
+          VERSION_CODE: ${{ needs.build-debug-apk.outputs.version_code }}
+          APK_FILENAME: ${{ needs.build-debug-apk.outputs.release_apk_filename }}
+          CERT_SHA256: ${{ needs.build-release-apk.outputs.release_sha256_colon }}
+          APK_BYTES: ${{ needs.build-release-apk.outputs.release_apk_bytes }}
+          DEX_COUNT: ${{ needs.build-release-apk.outputs.release_dex_count }}
+        run: |
+          python3 - <<'PY'
+          import os, re
+          from pathlib import Path
+
+          ver_name = os.environ["VERSION_NAME"]
+          ver_code = os.environ["VERSION_CODE"]
+          apk_name = os.environ["APK_FILENAME"]
+          cert_sha = os.environ["CERT_SHA256"]
+          apk_bytes = int(os.environ.get("APK_BYTES") or "0")
+          dex_count = os.environ.get("DEX_COUNT") or "N/A"
+          src = Path("app/src/main/java/com/example/feature/AppInfoAndLifecycle.kt").read_text(encoding="utf-8")
+
+          m = re.compile(
+              r'versionName\s*=\s*"' + re.escape(ver_name) + r'".*?highlightsId\s*=\s*listOf\((.*?)\)',
+              re.DOTALL,
+          ).search(src)
+          bullets_id = re.findall(r'"((?:[^"\\]|\\.)*)"', m.group(1)) if m else []
+
+          m_en = re.compile(
+              r'versionName\s*=\s*"' + re.escape(ver_name) + r'".*?highlightsEn\s*=\s*listOf\((.*?)\)',
+              re.DOTALL,
+          ).search(src)
+          bullets_en = re.findall(r'"((?:[^"\\]|\\.)*)"', m_en.group(1)) if m_en else []
+
+          lines = [
+              f"## NEURON v{ver_name} (Build {ver_code})",
+              "",
+              f"- **APK:** `{apk_name}` ({apk_bytes:,} bytes)",
+              f"- **Application ID:** `com.wannsensei.neuron`",
+              f"- **Signing Certificate SHA-256 Fingerprint:** `{cert_sha}`",
+              f"- **Build Flags:** `debuggable=false`, R8 Minification & Resource Shrinking enabled (`{dex_count}` DEX files)",
+              "",
+          ]
+          if bullets_id:
+              lines.append("### Pembaruan (Bahasa Indonesia)")
+              for b in bullets_id:
+                  lines.append("- " + b.replace('\\"', '"'))
+              lines.append("")
+          if bullets_en:
+              lines.append("### Changelog (English)")
+              for b in bullets_en:
+                  lines.append("- " + b.replace('\\"', '"'))
+              lines.append("")
+          lines.extend([
+              "### Breaking Migration Note (`v1.6.0` → `v1.6.1+`)",
+              "- Starting in `v1.6.1`, NEURON uses the permanent application ID `com.wannsensei.neuron` (replacing `com.aistudio.neuron.k7x2qp`).",
+              "- Before uninstalling older preview builds, export a backup via **Settings → Backup & Restore → Create Backup**, then restore it into `com.wannsensei.neuron` and re-enter BYOK API keys.",
+              "",
+              "### Security & Verification",
+              f"- Always confirm the installed APK **Signing Certificate SHA-256 Fingerprint** in **Settings → About NEURON** equals `{cert_sha}`.",
+              "- Keystore files and signing passwords are stored strictly in private CI/CD secrets and never exposed in releases.",
+              "",
+          ])
+          body = "\n".join(lines)
+          Path("RELEASE_BODY.md").write_text(body, encoding="utf-8")
+
+          changelog = Path("CHANGELOG.md")
+          existing = changelog.read_text(encoding="utf-8") if changelog.exists() else "# NEURON Changelog\n\n"
+          section_header = f"## NEURON v{ver_name} (Build {ver_code})"
+          if section_header in existing:
+              # Update existing section at top or replace header block cleanly
+              pattern_sec = re.compile(
+                  r"## NEURON v" + re.escape(ver_name) + r" \(Build " + re.escape(ver_code) + r"\).*?(?=\n## NEURON v|\Z)",
+                  re.DOTALL,
+              )
+              updated = pattern_sec.sub(body.strip(), existing, count=1)
+          else:
+              if existing.startswith("# NEURON Changelog"):
+                  rest = existing[len("# NEURON Changelog"):].lstrip("\n")
+                  updated = f"# NEURON Changelog\n\n{body}\n{rest}".rstrip() + "\n"
+              else:
+                  updated = f"# NEURON Changelog\n\n{body}\n{existing}".rstrip() + "\n"
+          changelog.write_text(updated, encoding="utf-8")
+          PY
+
+      - name: Auto-Commit CHANGELOG.md to Branch ([skip ci])
+        if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master'
+        env:
+          VERSION_NAME: ${{ needs.build-debug-apk.outputs.version_name }}
+          VERSION_CODE: ${{ needs.build-debug-apk.outputs.version_code }}
+          BRANCH_NAME: ${{ github.ref_name }}
+        run: |
+          if [ -n "$(git status --porcelain CHANGELOG.md)" ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add CHANGELOG.md
+            git commit -m "docs(release): update CHANGELOG for NEURON v${VERSION_NAME} (build ${VERSION_CODE}) [skip ci]"
+            git pull --rebase origin "${BRANCH_NAME}" || true
+            git push origin "HEAD:${BRANCH_NAME}" || echo "::warning::Could not auto-push CHANGELOG.md (check branch protection); release publish will still proceed."
+          else
+            echo "CHANGELOG.md is already up to date."
+          fi
+
+      - name: Publish or Update Production GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ needs.build-debug-apk.outputs.version_name }}
+          target_commitish: ${{ github.sha }}
+          name: NEURON v${{ needs.build-debug-apk.outputs.version_name }} (Build ${{ needs.build-debug-apk.outputs.version_code }})
+          body_path: RELEASE_BODY.md
+          generate_release_notes: true
+          make_latest: true
+          files: release-assets/*.apk

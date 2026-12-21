@@ -1,0 +1,6 @@
+{
+  "name": "NEURON",
+  "description": "Local-first, BYOK hybrid Android AI workspace with cloud provider adapters, GGUF local runtime integration, RAG knowledge base, memory, agents, tools/MCP, workflows, sync, encrypted backups, and observability.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

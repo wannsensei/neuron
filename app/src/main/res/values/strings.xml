@@ -1,0 +1,356 @@
+<resources>
+    <string name="app_name">NEURON</string>
+    <string name="app_tagline">Your AI. Your Models. Your Knowledge.</string>
+
+    <!-- Navigation -->
+    <string name="nav_chat">Chat</string>
+    <string name="nav_knowledge">Knowledge</string>
+    <string name="nav_agents">Agents</string>
+    <string name="nav_workflows">Workflows</string>
+    <string name="nav_manage">Settings</string>
+
+    <!-- Shortcuts -->
+    <string name="shortcut_new_chat">New Chat</string>
+    <string name="shortcut_new_chat_long">Start a new NEURON conversation</string>
+    <string name="shortcut_knowledge">Knowledge</string>
+    <string name="shortcut_knowledge_long">Open NEURON Knowledge Base</string>
+
+    <!-- Actions -->
+    <string name="action_skip">Skip</string>
+    <string name="action_back">Back</string>
+    <string name="action_next">Next</string>
+    <string name="action_save">Save</string>
+    <string name="action_cancel">Cancel</string>
+    <string name="action_create">Create</string>
+    <string name="action_delete">Delete</string>
+    <string name="action_import">Import</string>
+    <string name="action_search">Search</string>
+    <string name="action_done">Done</string>
+    <string name="action_configure_provider">Configure provider</string>
+
+    <!-- Labels -->
+    <string name="label_name">Name</string>
+    <string name="label_description">Description</string>
+
+    <!-- Onboarding -->
+    <string name="onboarding_hero_desc">Minimalist architectural illustration representing the NEURON personal AI workspace</string>
+    <string name="onboarding_welcome_title">One private workspace for every AI you own</string>
+    <string name="onboarding_welcome_body">Connect your own cloud API keys, inspect local GGUF models, index personal documents, and build reusable agents — all stored local-first on your device.</string>
+    <string name="onboarding_feat_providers_title">BYOK Multi-Provider Hub</string>
+    <string name="onboarding_feat_providers_body">Native adapters for OpenAI, Google Gemini, Anthropic, OpenAI-compatible gateways, and custom HTTPS endpoints.</string>
+    <string name="onboarding_feat_rag_title">Knowledge &amp; RAG Engine</string>
+    <string name="onboarding_feat_rag_body">Import TXT, Markdown, DOCX, and text-layer PDFs with source citations and retrieval inspection.</string>
+    <string name="onboarding_feat_agents_title">Agents, Tools &amp; Workflows</string>
+    <string name="onboarding_feat_agents_body">Permission-gated built-in tools, MCP HTTP client, and WorkManager-backed automation workflows.</string>
+    <string name="onboarding_privacy_title">Local-first &amp; transparent by design</string>
+    <string name="onboarding_privacy_body">NEURON never bundles shared developer API keys and never relays your prompts through a mandatory backend.</string>
+    <string name="onboarding_byok_title">Bring Your Own Key (BYOK)</string>
+    <string name="onboarding_byok_body">API usage and quotas belong strictly to your own provider account.</string>
+    <string name="onboarding_vault_title">Android Keystore Vault</string>
+    <string name="onboarding_vault_body">Keys are encrypted with AES-256-GCM hardware-backed keys, excluded from logs and auto-backups.</string>
+    <string name="onboarding_nofallback_title">No Silent Cloud Fallback</string>
+    <string name="onboarding_nofallback_body">Local-only conversations and GGUF models will never silently switch to cloud inference.</string>
+    <string name="onboarding_setup_title">Choose how to begin</string>
+    <string name="onboarding_setup_body">You can add providers, inspect local models, or explore the workspace immediately and configure later.</string>
+    <string name="onboarding_choice_cloud_title">Add a cloud AI provider</string>
+    <string name="onboarding_choice_cloud_body">Connect OpenAI, Gemini, Anthropic, or a custom HTTPS endpoint.</string>
+    <string name="onboarding_choice_local_title">Inspect Local AI (GGUF)</string>
+    <string name="onboarding_choice_local_body">Check device RAM/ABIs and import a GGUF file header.</string>
+    <string name="onboarding_choice_skip_title">Open workspace first</string>
+    <string name="onboarding_choice_skip_body">Enter Chat, Knowledge, Agents, and Workflows right away.</string>
+    <string name="onboarding_open_workspace">Open NEURON</string>
+
+    <!-- Chat -->
+    <string name="mode_local_only">Local-Only privacy mode active</string>
+    <string name="mode_hybrid_ready">Hybrid mode · %1$d model(s) configured</string>
+    <string name="chat_new">New chat</string>
+    <string name="chat_no_model_banner_title">No AI model configured</string>
+    <string name="chat_no_model_banner_body">Add a BYOK provider key or import a local GGUF model to begin generating responses.</string>
+    <string name="chat_search_hint">Search conversations</string>
+    <string name="chat_empty_title">Your workspace is ready</string>
+    <string name="chat_empty_body">Create a conversation to chat across cloud providers or local models with optional RAG and memory.</string>
+    <string name="chat_default_model">Default model</string>
+    <string name="chat_no_model_selected">No model selected</string>
+    <string name="chat_settings">Conversation settings</string>
+    <string name="chat_ready_title">Start a conversation</string>
+    <string name="chat_ready_body">Messages persist locally before sending so failures never lose your prompt.</string>
+    <string name="chat_attach">Attach file</string>
+    <string name="chat_input_hint">Message NEURON…</string>
+    <string name="chat_send">Send message</string>
+    <string name="chat_select_model">Select model</string>
+    <string name="chat_use_memory">Include scoped memory</string>
+    <string name="chat_use_rag">Attach Knowledge Base (RAG)</string>
+    <string name="chat_edit_regenerate">Edit &amp; regenerate</string>
+    <string name="privacy_local_only">Local-Only mode</string>
+    <string name="privacy_local_only_desc">Blocks every outbound cloud provider request globally.</string>
+
+    <!-- Knowledge -->
+    <string name="kb_subtitle">Local document collections &amp; citations</string>
+    <string name="kb_create">Create knowledge base</string>
+    <string name="kb_empty_title">No knowledge bases yet</string>
+    <string name="kb_empty_body">Organize TXT, Markdown, DOCX, or PDF documents into collections for grounded retrieval.</string>
+    <string name="kb_no_docs_title">No documents indexed</string>
+    <string name="kb_no_docs_body">Tap Import to add documents via the Android Storage Access Framework.</string>
+    <string name="kb_inspector_title">Retrieval Inspector</string>
+    <string name="kb_inspector_hint">Test a retrieval query…</string>
+
+    <!-- Agents -->
+    <string name="agents_subtitle">Reusable instructions, KBs &amp; tool permissions</string>
+    <string name="agents_create">Create agent</string>
+    <string name="agents_edit">Edit agent</string>
+    <string name="agents_empty_title">No custom agents yet</string>
+    <string name="agents_empty_body">Build specialized assistants with scoped memory, attached knowledge bases, and least-privilege tool rules.</string>
+    <string name="agents_instructions">System instructions</string>
+    <string name="agents_attach_kb">Attach knowledge bases</string>
+    <string name="agents_tool_perms">Permitted tools</string>
+    <string name="agents_test_chat">Test chat</string>
+
+    <!-- Workflows -->
+    <string name="workflows_subtitle">Bounded multi-step automation &amp; history</string>
+    <string name="workflows_create">Create workflow</string>
+    <string name="workflows_empty_title">No workflows created</string>
+    <string name="workflows_empty_body">Compose sequential or conditional steps across tools, RAG retrieval, and agents.</string>
+    <string name="workflows_run_now">Run now</string>
+    <string name="workflows_history_title">Execution History</string>
+
+    <!-- Manage -->
+    <string name="manage_subtitle">Providers, runtimes, security, sync &amp; customization</string>
+    <string name="manage_providers">Providers &amp; API Hub</string>
+    <string name="manage_models">Model Manager &amp; Router</string>
+    <string name="manage_local_ai">Local AI (GGUF)</string>
+    <string name="manage_memory">Memory Engine</string>
+    <string name="manage_tools">Tools &amp; MCP</string>
+    <string name="manage_sync">Cloud Sync</string>
+    <string name="manage_backup">Backup &amp; Restore</string>
+    <string name="manage_observability">Observability Center</string>
+    <string name="manage_modules">Feature Modules</string>
+    <string name="manage_appearance">Appearance &amp; Theme</string>
+    <string name="manage_security">Security &amp; Privacy</string>
+    <string name="manage_about">About NEURON</string>
+    <string name="manage_prompts">Prompt Library</string>
+    <string name="manage_updates">Updates &amp; Changelog</string>
+    <string name="manage_licenses">Licenses</string>
+    <string name="manage_privacy_policy">Privacy Policy</string>
+    <string name="manage_faq_help">FAQ &amp; Help</string>
+    <string name="manage_external_storage">External Data Folder</string>
+    <string name="manage_language">App Language</string>
+    <string name="settings_cat_ai">AI &amp; Models</string>
+    <string name="settings_cat_agents">Agents &amp; Automation</string>
+    <string name="settings_cat_data">Data &amp; Storage</string>
+    <string name="settings_cat_appearance">Appearance &amp; Language</string>
+    <string name="settings_cat_info">Info &amp; Help</string>
+    <string name="lang_system">System Default</string>
+    <string name="lang_id">Bahasa Indonesia</string>
+    <string name="lang_en">English</string>
+    <string name="tour_replay">Replay Feature Tour</string>
+    <string name="tour_title">Quick Feature Tour</string>
+    <string name="tour_skip">Skip Tour</string>
+    <string name="tour_start">Got It, Start Using</string>
+    <string name="setup_checklist_title">Quick Setup (Optional)</string>
+    <string name="popup_changelog_title">NEURON v%1$s · What\'s New</string>
+    <string name="popup_update_weekly_note">Shown at most once every 7 days.</string>
+    <string name="popup_close">Close</string>
+
+    <!-- v0.3 Enhancements -->
+    <string name="prompt_library_subtitle">Reusable templates triggered via / commands in chat</string>
+    <string name="prompt_search_hint">Search prompts or /command</string>
+    <string name="prompt_create">Create prompt</string>
+    <string name="prompt_reset_defaults">Reset defaults</string>
+    <string name="prompt_empty_title">No matching prompts</string>
+    <string name="prompt_empty_body">Save frequently used instructions and invoke them instantly with / in chat.</string>
+    <string name="prompt_use_in_chat">Use</string>
+
+    <string name="chat_export_markdown">Share as Markdown</string>
+    <string name="chat_voice_input">Voice input</string>
+    <string name="chat_voice_listening">Listening… tap mic to stop</string>
+    <string name="chat_voice_unavailable">Speech recognition is not available on this device.</string>
+    <string name="chat_voice_denied">Microphone permission is needed for voice input.</string>
+    <string name="chat_stop_speaking">Stop reading</string>
+    <string name="chat_read_aloud">Read aloud</string>
+    <string name="chat_search_matches">%1$d match(es)</string>
+
+    <string name="workflow_duplicate">Duplicate workflow</string>
+
+    <string name="analytics_today">Today</string>
+    <string name="analytics_7d">7 Days</string>
+    <string name="analytics_all">All Time</string>
+    <string name="analytics_total_tokens">Total Tokens</string>
+    <string name="analytics_est_cost">Est. Cost (USD)</string>
+    <string name="analytics_avg_latency">Avg Latency</string>
+    <string name="analytics_success_rate">Success Rate</string>
+    <string name="analytics_model_breakdown">Usage by Model</string>
+    <string name="analytics_empty_body">Send a chat message to start collecting token, latency, and cost metrics.</string>
+    <string name="analytics_logs_title">Request Logs (Redacted)</string>
+
+    <!-- Multi-Agent Teams -->
+    <string name="teams_tab_label">Teams</string>
+    <string name="teams_header_hint">Multiple roles collaborating on one mission</string>
+    <string name="teams_subtitle">Combine custom roles, models, and knowledge bases with flexible call limits per team.</string>
+    <string name="teams_presets_label">1-Tap Presets</string>
+    <string name="teams_create">Create team</string>
+    <string name="teams_edit">Edit team</string>
+    <string name="teams_empty_title">No agent teams yet</string>
+    <string name="teams_empty_body">Pick a preset above or assemble custom roles to collaborate in Pipeline, Roundtable, or Coordinator mode.</string>
+    <string name="teams_history_title">Recent Sessions</string>
+    <string name="teams_limits_summary">%1$d round(s) · max %2$d calls · %3$d tok/turn</string>
+    <string name="teams_launch">Open Room</string>
+    <string name="teams_mode_label">Collaboration Mode</string>
+    <string name="teams_final_synthesis">Add final synthesis step</string>
+    <string name="teams_synth_hint">Final synthesizer instructions (optional)</string>
+    <string name="teams_roles_header">Team Roles (%1$d)</string>
+    <string name="teams_add_role">Add role</string>
+    <string name="teams_mission_label">Team Mission</string>
+    <string name="teams_mission_hint">Describe the task for the team to solve together…</string>
+    <string name="teams_start">Start Team</string>
+    <string name="teams_stop">Stop</string>
+    <string name="teams_active_role">Working: %1$s</string>
+    <string name="teams_room_empty_title">Ready to collaborate</string>
+    <string name="teams_room_empty_body">Enter a mission above and press Start Team to watch each role contribute step by step.</string>
+    <string name="teams_final_answer">Final Team Answer</string>
+    <string name="teams_continue_chat">Continue in Chat</string>
+    <string name="manage_teams">Multi-Agent Teams</string>
+
+    <!-- App Updates & Signing -->
+    <string name="update_section_title">Updates &amp; Pre-Update Backup</string>
+    <string name="update_section_subtitle">Checks GitHub Releases over HTTPS, verifies download size and signing certificate SHA-256, and opens Android Package Installer.</string>
+    <string name="update_check_button">Check for Updates</string>
+    <string name="update_quick_backup">Create Backup</string>
+    <string name="update_up_to_date">Up to date (v%1$s)</string>
+    <string name="update_no_release_yet">No published GitHub Release yet</string>
+    <string name="update_blocked_local_only">Update check paused because Local-Only privacy mode is enabled.</string>
+    <string name="update_check_error">Could not check updates: %1$s</string>
+    <string name="update_available_title">New release available: %1$s</string>
+    <string name="update_open_releases">Open Release Page</string>
+    <string name="update_signing_title">Signing Certificate SHA-256 Fingerprint</string>
+    <string name="update_signing_note">In-place updates work when both installed and downloaded APKs share this exact Signing Certificate SHA-256 Fingerprint with a higher versionCode.</string>
+    <string name="update_sig_verified">Verified Certificate</string>
+    <string name="update_sig_custom">Release Signing Certificate</string>
+    <string name="db_schema_pill">Database Schema v%1$d</string>
+    <string name="update_banner_title">Updated to NEURON v%1$s</string>
+    <string name="update_banner_body">Upgraded smoothly from %1$s. Your local chats, providers, prompts, and teams remain intact.</string>
+    <string name="update_banner_db_upgraded">Local database schema safely upgraded from v%1$d to v%2$d.</string>
+    <string name="update_download_install">Download &amp; Install APK</string>
+    <string name="update_downloading_progress">Downloading APK… %1$d%% (%2$s)</string>
+    <string name="update_verifying_apk">Verifying APK size &amp; signing certificate…</string>
+    <string name="update_verified_ready">Size &amp; SHA-256 certificate verified. Ready to install.</string>
+    <string name="update_install_now">Install Now</string>
+    <string name="update_allow_install_title">Allow App Installs</string>
+    <string name="update_allow_install_body">Enable \"Allow from this source\" for NEURON in Android Settings, then return and tap Install Now.</string>
+    <string name="update_allow_install_btn">Open Permission Settings</string>
+
+    <!-- Chat Attachments & Runtime Permissions -->
+    <string name="chat_attach_photo">Choose photo (Photo Picker)</string>
+    <string name="chat_attach_document">Attach document (Files)</string>
+    <string name="notif_channel_workflow_name">Workflow Alerts</string>
+    <string name="notif_channel_workflow_desc">Optional notifications when scheduled background workflows finish.</string>
+    <string name="notif_workflow_finished">Workflow finished with status: %1$s</string>
+
+    <string name="perm_os_dialog_next_note">Tap Next to open the official Android system permission prompt.</string>
+    <string name="perm_open_app_settings">App Settings</string>
+    <string name="perm_mic_title">Microphone for Voice Dictation</string>
+    <string name="perm_mic_rationale">NEURON uses your microphone only when you tap the mic button to dictate a prompt via Android Speech Recognition. Basic chat and tools work without it.</string>
+    <string name="perm_mic_permanently_denied">Microphone access was disabled or denied permanently. You can still type and attach files, or re-enable Microphone in Android App Settings.</string>
+    <string name="perm_notif_title">Workflow Completion Alerts</string>
+    <string name="perm_notif_rationale">Allow Android notifications only if you want an alert when scheduled background workflows complete.</string>
+    <string name="perm_notif_permanently_denied">Notifications are blocked in Android Settings. Background workflows still run and record history locally, or you can re-enable alerts in App Settings.</string>
+    <string name="perm_notif_denied">Notification permission was not granted. Workflow history remains available inside NEURON.</string>
+    <string name="perm_notif_workflow_toggle">Notify when background workflows finish</string>
+    <string name="perm_section_title">App Permissions &amp; OS Privacy</string>
+    <string name="perm_section_subtitle">Permissions are optional and requested only when you activate the corresponding feature—never on first launch.</string>
+    <string name="perm_manage_btn">Manage</string>
+    <string name="perm_grant_btn">Enable</string>
+    <string name="perm_media_title">Photos, Documents &amp; GGUF Files</string>
+    <string name="perm_media_zero_perm">Zero broad storage permission (Android Photo Picker &amp; SAF)</string>
+    <string name="perm_status_granted">Allowed</string>
+    <string name="perm_status_not_requested">Not requested yet (optional)</string>
+    <string name="perm_status_denied">Declined (can request when needed)</string>
+    <string name="perm_status_permanently_denied">Blocked in Android Settings</string>
+    <string name="perm_status_auto_api">Allowed automatically on Android 12 and lower</string>
+
+    <!-- v1.6.2 Voice, TTS, Model Picker, Providers & Onboarding Permissions -->
+    <string name="chat_voice_no_match">Didn\'t catch any speech. Tap the mic and try again.</string>
+    <string name="tts_synthesizing_cloud">Synthesizing Cloud Voice…</string>
+    <string name="tts_status_playing">Reading aloud</string>
+    <string name="tts_status_paused">Paused</string>
+    <string name="tts_pause">Pause</string>
+    <string name="tts_resume">Resume</string>
+    <string name="tts_settings_title">Voice &amp; Read-Aloud Settings</string>
+    <string name="tts_auto_read_title">Auto-read AI replies</string>
+    <string name="tts_auto_read_body">Automatically read completed assistant replies out loud in this session.</string>
+    <string name="tts_engine_label">Voice Engine</string>
+    <string name="tts_engine_local">Local Device TTS</string>
+    <string name="tts_engine_cloud">Cloud Voice (OpenAI)</string>
+    <string name="tts_cloud_blocked_local_only">Cloud Voice is disabled while Local-Only privacy mode is active.</string>
+    <string name="tts_speed_label">Playback Speed</string>
+    <string name="tts_cloud_voice_label">Cloud Voice Style</string>
+    <string name="tts_cloud_no_provider">Add an enabled OpenAI / OpenAI-compatible provider in Settings → Providers to use Cloud Voice.</string>
+    <string name="tts_cloud_provider_label">Cloud Voice Provider</string>
+    <string name="tts_cloud_failed">Cloud Voice unavailable—switched to Local Device TTS.</string>
+    <string name="tts_local_unavailable">Device Text-to-Speech engine is unavailable.</string>
+
+    <string name="model_picker_search_hint">Search models or providers…</string>
+    <string name="model_picker_all_providers">All providers</string>
+    <string name="model_picker_no_match_title">No matching models</string>
+    <string name="model_picker_no_match_body">Try clearing your search or selecting another provider filter.</string>
+    <string name="model_set_default">Set default</string>
+
+    <string name="provider_add_action">Add Provider</string>
+    <string name="provider_quick_add_title">Add Provider or Custom Endpoint</string>
+    <string name="provider_quick_add_subtitle">Choose from %1$d curated provider presets or enter any custom OpenAI-compatible URL.</string>
+    <string name="provider_mode_preset">Preset Provider</string>
+    <string name="provider_mode_custom">Custom Endpoint</string>
+    <string name="provider_empty_title">No providers added yet</string>
+    <string name="provider_empty_body">Tap Preset Provider above (OpenAI, Gemini, Anthropic, DeepSeek, Qwen, Ollama) or Custom Endpoint.</string>
+    <string name="provider_configured_section">Configured Providers (%1$d)</string>
+    <string name="provider_allow_local_http">Allow local LAN / localhost HTTP (insecure for remote hosts)</string>
+    <string name="provider_select_preset_title">Select Provider Preset</string>
+    <string name="provider_preset_search_hint">Search preset (e.g. DeepSeek, Qwen, Groq)…</string>
+
+    <string name="onboarding_perms_title">Optional Permissions</string>
+    <string name="onboarding_perms_body">NEURON works without extra permissions. Enable only what you plan to use:</string>
+
+    <!-- v1.7.0 Thinking, Code Playground, Editorial Chat & Theme Studio -->
+    <string name="thinking_in_progress">Thinking… %1$s</string>
+    <string name="thinking_completed">Thought for %1$s</string>
+    <string name="chat_jump_latest">Jump to latest</string>
+    <string name="chat_jump_streaming">New output · Jump down</string>
+    <string name="starter_portfolio_title">Interactive Portfolio Web</string>
+    <string name="starter_portfolio_subtitle">Single-file HTML/CSS/JS ready to run in Playground</string>
+    <string name="starter_calc_title">Compound Interest Calculator</string>
+    <string name="starter_calc_subtitle">Interactive sliders with instant visual summary</string>
+    <string name="starter_svg_title">RAG Architecture SVG</string>
+    <string name="starter_svg_subtitle">Clean vector diagram rendered live in chat</string>
+
+    <string name="code_wrap_toggle">Wrap</string>
+    <string name="code_line_count">%1$d lines</string>
+
+    <string name="playground_tab_preview">Preview</string>
+    <string name="playground_tab_code">Code</string>
+    <string name="playground_tab_console">Console</string>
+    <string name="playground_reload">Reload preview</string>
+    <string name="playground_apply_rerun">Apply &amp; Run</string>
+    <string name="playground_clear_console">Clear</string>
+    <string name="playground_console_summary">%1$d log(s) · %2$d error(s)</string>
+    <string name="playground_console_empty">No console logs or runtime errors yet.</string>
+    <string name="playground_copy">Copy</string>
+    <string name="playground_save">Save file</string>
+    <string name="playground_share">Share code</string>
+    <string name="playground_fix_in_chat">Fix in Chat</string>
+    <string name="playground_iterate_in_chat">Iterate in Chat</string>
+    <string name="playground_artifacts_title">Artifacts in This Chat (%1$d)</string>
+    <string name="playground_local_only_cdn_note">Local-Only mode is active: external CDN scripts (React/Mermaid) are blocked for privacy.</string>
+
+    <string name="theme_reset">Reset</string>
+    <string name="theme_preview_label">Live Preview</string>
+    <string name="theme_mode_title">Theme Mode</string>
+    <string name="theme_amoled_title">AMOLED True Black</string>
+    <string name="theme_amoled_desc">Pure black #000000 surfaces in dark mode to save OLED battery.</string>
+    <string name="theme_accent_title">Accent Palette</string>
+    <string name="theme_custom_hex_title">Custom Accent Color</string>
+    <string name="theme_custom_hex_error">Use 6-digit hex like #6366F1</string>
+    <string name="theme_font_title">Typography</string>
+    <string name="theme_font_scale_title">Text Scale</string>
+    <string name="theme_corners_title">Corner Radius</string>
+    <string name="theme_bubble_title">Chat Bubble Style</string>
+    <string name="theme_density_title">Layout Density</string>
+</resources>
