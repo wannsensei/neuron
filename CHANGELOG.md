@@ -28,28 +28,22 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## NEURON v1.7.0 (Build 9)
 
-**Release Date:** `2026-12-21` · **Tag:** [`v1.7.0`](https://github.com/wannsensei/neuron/releases/tag/v1.7.0) · **Tags:** `feat` `fix` `ui` `playground` `theme`
+- **APK:** `NEURON-v1.7.0-build9-release.apk` (4,087,546 bytes)
+- **Application ID:** `com.wannsensei.neuron`
+- **Signing Certificate SHA-256 Fingerprint:** ``
+- **Build Flags:** `debuggable=false`, R8 Minification & Resource Shrinking enabled (`1` DEX files)
 
-### Added
-- **Real-Time Thinking Trace (`ChatGPT` / `Claude` Style):** Collapsible reasoning card with live elapsed timer (`Thinking… 3.4s` → `Thought for 6.0s`) persisted inside chat history (`message_parts`).
-- **Interactive Code Playground (`Claude Artifacts` Style):** Full-screen sandboxed `WebView` workspace with **Preview** (HTML/CSS/JS/SVG/JSON/Markdown offline + optional CDN mode for Mermaid/React), editable **Code** tab (`Apply & Run`), live **Console** tab, **Mobile / Tablet / Full** viewport switcher, **Version history** (`v1`, `v2`, …), **SAF Save/Export**, and **Fix / Iterate in Chat**.
-- **Appearance & Theme Studio:** Live mini-workspace preview card, **AMOLED True Black**, 8 curated accent presets, custom `#RRGGBB` hex color picker with WCAG contrast pairing, locally bundled fonts (**Plus Jakarta Sans**, **Space Grotesk**, **Newsreader**, **JetBrains Mono**), font scale slider (`85%–130%`), corner radius styles, chat bubble styles, layout density, and 1-tap Reset.
-- **Editorial Modern Chat Polish:** Starter prompt cards on empty chat, enhanced code block cards (`Run`, `Wrap`, `Save`, `Copy`, line count), and floating **Jump to latest ↓** pill.
+### Changelog (English)
+- Fixed blank COMPLETED replies when reasoning models spend tokens thinking—now captures reasoning_content, reasoning, <think> tags, Gemini thought parts, and Anthropic thinking blocks with clear diagnostics if content is empty.
+- Added real-time ChatGPT/Claude-style Thinking trace card with live elapsed timer and collapsible accordion persisted locally in chat history.
 
-### Fixed
-- **Blank `COMPLETED` Replies on Reasoning Models:** Captures `reasoning_content`, `reasoning`, `<think>` / `<thinking>` / `<reasoning>` tags across chunk boundaries, Gemini `thought` parts, Anthropic `thinking` blocks, and array-of-parts content, with clear diagnostics if final content is empty.
-- **Forced Auto-Scroll During Streaming:** Replaced aggressive per-token `animateScrollToItem` with non-fighting stick-to-bottom tracking and true bottom-offset scrolling.
-- **Raw Markdown in Updates Card:** Release notes previews now render cleanly via `MarkdownMessageText`.
-- **CI Test Stability:** Fixed `JobCancellationException` leak in `NeuronV150FeaturesTest` by clearing `ViewModelStore` before closing the Room database (**65/65 tests passing**).
+### Breaking Migration Note (`v1.6.0` → `v1.6.1+`)
+- Starting in `v1.6.1`, NEURON uses the permanent application ID `com.wannsensei.neuron` (replacing `com.aistudio.neuron.k7x2qp`).
+- Before uninstalling older preview builds, export a backup via **Settings → Backup & Restore → Create Backup**, then restore it into `com.wannsensei.neuron` and re-enter BYOK API keys.
 
-### Pembaruan (Bahasa Indonesia)
-- Memperbaiki balasan `COMPLETED` kosong pada model reasoning (misal DeepSeek) dengan kartu **Thinking** real-time ala ChatGPT & Claude.
-- Menambahkan **Code Playground** interaktif ala Claude Artifacts di dalam obrolan (WebView terisolasi, tab Preview/Code/Console, Mobile/Tablet/Full, riwayat versi, simpan berkas SAF, Perbaiki/Lanjutkan di Chat).
-- Memperbaiki auto-scroll yang memaksa saat streaming dengan tombol melayang **Ke terbaru ↓**.
-- Tampilan chat **Editorial Modern**, perbaikan render Markdown catatan rilis, dan **Studio Tampilan & Tema** lengkap (pratinjau live, AMOLED, warna kustom, font lokal, ukuran teks, sudut, gaya gelembung).
-
----
-
+### Security & Verification
+- Always confirm the installed APK **Signing Certificate SHA-256 Fingerprint** in **Settings → About NEURON** equals ``.
+- Keystore files and signing passwords are stored strictly in private CI/CD secrets and never exposed in releases.
 ## NEURON v1.6.2 (Build 8)
 
 **Release Date:** `2026-12-21` · **Tag:** [`v1.6.2`](https://github.com/wannsensei/neuron/releases/tag/v1.6.2) · **Tags:** `fix` `ux` `voice` `tts`
