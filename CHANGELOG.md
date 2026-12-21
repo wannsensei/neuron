@@ -30,19 +30,26 @@ Starting with `v1.7.2`, NEURON uses **0–10 rollover versioning** (`0.0.1` → 
 
 ## NEURON v1.7.2 (Build 11)
 
-**Release Date:** `2026-12-21` · **Tag:** [`v1.7.2`](https://github.com/wannsensei/neuron/releases/tag/v1.7.2) · **Tags:** `fix` `ui` `rust`
+- **APK:** `NEURON-v1.7.2-build11-release.apk` (5,284,768 bytes)
+- **Application ID:** `com.wannsensei.neuron`
+- **Signing Certificate SHA-256 Fingerprint:** ``
+- **Build Flags:** `debuggable=false`, R8 Minification & Resource Shrinking enabled (`1` DEX files)
 
-### Fixed
-- Stalled thinking streams now stop automatically after 60 seconds of inactivity while preserving partial output.
-- Relay `tool_calls` endings no longer show raw errors—now handled calmly with **Retry** and **Retry without Thinking**.
+### Pembaruan (Bahasa Indonesia)
+- Perbaikan Bug: Streaming yang macet saat berpikir kini otomatis berhenti setelah 60 detik, dan respons tool_calls ditangani rapi dengan tombol Ulangi tanpa Thinking.
+- Peningkatan: Menu lampiran melayang baru berisi Kamera, Foto, Berkas, Plugin MCP, dan tombol Thinking.
 
-### Improved
-- Redesigned floating attachment menu with **Camera**, **Photos**, **Files**, **MCP Plugins**, and a **Think** toggle.
-- Cleaner floating pill chat header and human-readable response times (e.g., `51.3s` / `1m 14s`).
-- Expanded hybrid Rust core (`neuron_core 0.2.0`) with think-tag stream splitting and token estimation (Kotlin fallback preserved).
+### Changelog (English)
+- Fixed: Stalled thinking streams now stop automatically after 60s, and relay tool_calls endings recover cleanly with one-tap Retry without Thinking.
+- Improved: Redesigned floating attachment menu with Camera, Photos, Files, MCP Plugins, and a Think toggle.
 
----
+### Breaking Migration Note (`v1.6.0` → `v1.6.1+`)
+- Starting in `v1.6.1`, NEURON uses the permanent application ID `com.wannsensei.neuron` (replacing `com.aistudio.neuron.k7x2qp`).
+- Before uninstalling older preview builds, export a backup via **Settings → Backup & Restore → Create Backup**, then restore it into `com.wannsensei.neuron` and re-enter BYOK API keys.
 
+### Security & Verification
+- Always confirm the installed APK **Signing Certificate SHA-256 Fingerprint** in **Settings → About NEURON** equals ``.
+- Keystore files and signing passwords are stored strictly in private CI/CD secrets and never exposed in releases.
 ## NEURON v1.7.1 (Build 10)
 
 - **APK:** `NEURON-v1.7.1-build10-release.apk` (5,249,724 bytes)
