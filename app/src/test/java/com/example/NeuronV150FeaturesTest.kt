@@ -182,6 +182,5 @@ class NeuronV150FeaturesTest {
         assertNotNull(vm.externalStorage.value)
         assertNotNull(vm.deviceResources.value)
         store.clear()
-        container.database.close()
     }
 }

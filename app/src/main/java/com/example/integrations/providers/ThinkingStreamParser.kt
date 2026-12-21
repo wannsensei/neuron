@@ -106,6 +106,7 @@ internal object JsonTextExtractor {
         if (obj == null || !obj.has(key) || obj.isNull(key)) return ""
         val raw = obj.opt(key)
         return when (raw) {
+            null -> ""
             is String -> raw
             else -> ""
         }
@@ -119,6 +120,7 @@ internal object JsonTextExtractor {
         if (obj == null || !obj.has("content") || obj.isNull("content")) return ""
         val raw = obj.opt("content")
         return when (raw) {
+            null -> ""
             is String -> raw
             is JSONArray -> buildString {
                 for (i in 0 until raw.length()) {

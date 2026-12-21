@@ -67,8 +67,26 @@ abstract class NeuronDatabase : RoomDatabase() {
         private var INSTANCE: NeuronDatabase? = null
 
         fun getInstance(context: Context): NeuronDatabase {
-            return INSTANCE ?: synchronized(this) {
-                INSTANCE ?: buildDatabase(context.applicationContext).also { INSTANCE = it }
+            val current = INSTANCE
+            if (current != null && current.isOpen) return current
+            return synchronized(this) {
+                val again = INSTANCE
+                if (again != null && again.isOpen) {
+                    again
+                } else {
+                    buildDatabase(context.applicationContext).also { INSTANCE = it }
+                }
+            }
+        }
+
+        @androidx.annotation.VisibleForTesting
+        fun resetInstanceForTesting() {
+            synchronized(this) {
+                val current = INSTANCE
+                INSTANCE = null
+                if (current != null && current.isOpen) {
+                    runCatching { current.close() }
+                }
             }
         }
 
