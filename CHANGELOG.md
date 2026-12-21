@@ -29,32 +29,18 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## NEURON v1.7.1 (Build 10)
 
-**Release Date:** `2026-12-21` · **Tag:** [`v1.7.1`](https://github.com/wannsensei/neuron/releases/tag/v1.7.1) · **Tags:** `security` `fix` `perf` `rust`
+- **APK:** `NEURON-v1.7.1-build10-release.apk` (5,249,724 bytes)
+- **Application ID:** `com.wannsensei.neuron`
+- **Signing Certificate SHA-256 Fingerprint:** ``
+- **Build Flags:** `debuggable=false`, R8 Minification & Resource Shrinking enabled (`1` DEX files)
 
-### Fixed
-- **Provider & Streaming Reliability:** Live-tested fixes across OpenAI-compatible relays (`100milionseek.top/v1` + chat endpoint discovery filter), Google Gemini (`thoughtsTokenCount` accounting + media-only model filtering), and Anthropic (turn role merging, unified `AIProvider.cancel`, and HTTP-200 error payload detection).
-- **Workflows, Backup & Chat State:** Eliminated non-stream workflow timeouts, fixed complete backup/restore parity (including thinking parts & workflow steps) with orphan FK protection, prevented double-tap duplicate sends, and added `onNewIntent` + PDF/`text/*` share handling.
+### Breaking Migration Note (`v1.6.0` → `v1.6.1+`)
+- Starting in `v1.6.1`, NEURON uses the permanent application ID `com.wannsensei.neuron` (replacing `com.aistudio.neuron.k7x2qp`).
+- Before uninstalling older preview builds, export a backup via **Settings → Backup & Restore → Create Backup**, then restore it into `com.wannsensei.neuron` and re-enter BYOK API keys.
 
-### Security
-- **Backup & Transport Hardening:** Excluded vault/backups/documents/databases from Android cloud backup & device transfer, hardened WebView Code Playground subresource filtering against internal/HTTP hosts, redacted extended API key prefixes (`hms-`, `AQ.`, `gsk_`, `xai-`, `or-`, `sk-proj-`) across logs & Cloud TTS, and blocked Sync path traversal & redirects.
-- **Bounded Parsing:** Capped DOCX XML decompression (zip-bomb guard), bounded provider & sync responses (`4–16 MiB`), and streamed URI attachments/documents within strict memory bounds before allocation.
-
-### Improved
-- **Real-Time Updates & Notifications:** Always checks GitHub Releases on launch (respecting `LOCAL_ONLY`) plus 12-hour `WorkManager` background notifications, while re-showing the in-app update dialog on restart until muted via **"Don't show me today"** / **"Jangan tampilkan hari ini"**.
-- **Hybrid Rust Core (`neuron_core`):** Introduced native Rust compute crate (`math`, `rag`, `redactor`, `tool`) compiled via CI `cargo-ndk` into `jniLibs` with automatic Kotlin fallback, alongside atomic `FileVectorStore` locking, bounded arithmetic parser depth, 65ms throttled SQLite writes, JNI UTF-8/temperature sampling, and `48dp` touch targets.
-
-<details>
-<summary>View more details</summary>
-
-- **Providers (`ProviderAdapters.kt`, `DomainContracts.kt`):** Updated `100milionseek` preset URL to `https://100milionseek.top/v1`; filtered non-`/chat/completions` models in discovery; added unified `AIProvider.cancel(requestId)` across OpenAI, Gemini, and Anthropic; summed Gemini `thoughtsTokenCount + candidatesTokenCount`; enforced `8 MiB` bounded reads.
-- **Hybrid Rust Core (`rust/neuron_core/`, `NeuronRustBridge.kt`, `build-apk.yml`):** Implemented JNI FFI bindings with `catch_unwind` safety for cosine similarity, DOCX XML cleanup, RAG chunking, secret redaction, and safe arithmetic parsing, built for `arm64-v8a`, `armeabi-v7a`, and `x86_64` in GitHub Actions with seamless JVM fallback.
-- **Real-Time Update Listener (`AppInfoAndLifecycle.kt`, `NeuronWorkers.kt`, `AppUpdateSection.kt`, `NeuronViewModel.kt`):** Replaced the 7-day throttle with per-launch checking + `AppUpdateCheckWorker` (`neuron_app_updates` OS notifications) + calendar-day mute (`KEY_SUPPRESSED_UPDATE_DATE`).
-- **Engines & App Security (`WorkflowAndBackupEngine.kt`, `RagEngine.kt`, `ToolEngine.kt`, `SyncAdapters.kt`, `SecretRedactor.kt`, `data_extraction_rules.xml`, `backup_rules.xml`, `NeuronPlaygroundSheet.kt`, `neuron_llama_jni.cpp`):** Streaming workflows, full backup/restore parity, atomic `FileVectorStore`, DOCX `8 MiB` cap, `SyncSafetyHelper` SSRF/redirect/traversal protection, locked backup XMLs, `WebView` subresource isolation, `48dp` touch targets, and JNI UTF-8 streaming + temperature sampling.
-
-</details>
-
----
-
+### Security & Verification
+- Always confirm the installed APK **Signing Certificate SHA-256 Fingerprint** in **Settings → About NEURON** equals ``.
+- Keystore files and signing passwords are stored strictly in private CI/CD secrets and never exposed in releases.
 ## NEURON v1.7.0 (Build 9)
 
 - **APK:** `NEURON-v1.7.0-build9-release.apk` (4,087,546 bytes)
