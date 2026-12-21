@@ -89,16 +89,17 @@ jobs:
             ${{ runner.os }}-cargo-ndk-
 
       - name: Test & Compile neuron_core to jniLibs
+        working-directory: rust/neuron_core
         run: |
           if ! command -v cargo-ndk >/dev/null 2>&1; then
             cargo install cargo-ndk --locked
           fi
-          cargo test --manifest-path rust/neuron_core/Cargo.toml --lib
-          mkdir -p app/src/main/jniLibs
-          cargo ndk --manifest-path rust/neuron_core/Cargo.toml \
+          cargo test --lib
+          mkdir -p ../../app/src/main/jniLibs
+          cargo ndk --platform 24 \
             -t arm64-v8a -t armeabi-v7a -t x86_64 \
-            -o app/src/main/jniLibs build --release
-          ls -lh app/src/main/jniLibs/*/libneuron_core.so
+            -o ../../app/src/main/jniLibs build --release
+          ls -lh ../../app/src/main/jniLibs/*/libneuron_core.so
 
       - name: Restore pinned debug keystore and verify Signing Certificate SHA-256
         env:
@@ -260,14 +261,16 @@ jobs:
 
       - name: Compile neuron_core to jniLibs for Release
         if: steps.check_secrets.outputs.has_secrets == 'true'
+        working-directory: rust/neuron_core
         run: |
           if ! command -v cargo-ndk >/dev/null 2>&1; then
             cargo install cargo-ndk --locked
           fi
-          mkdir -p app/src/main/jniLibs
-          cargo ndk --manifest-path rust/neuron_core/Cargo.toml \
+          mkdir -p ../../app/src/main/jniLibs
+          cargo ndk --platform 24 \
             -t arm64-v8a -t armeabi-v7a -t x86_64 \
-            -o app/src/main/jniLibs build --release
+            -o ../../app/src/main/jniLibs build --release
+          ls -lh ../../app/src/main/jniLibs/*/libneuron_core.so
 
       - name: Decode Release Keystore & Verify Certificate Continuity
         if: steps.check_secrets.outputs.has_secrets == 'true'
