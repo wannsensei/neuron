@@ -43,8 +43,10 @@ internal fun launchMarkdownShare(ctx: Context, title: String, body: String) {
         putExtra(Intent.EXTRA_SUBJECT, title)
         putExtra(Intent.EXTRA_TEXT, body)
     }
-    val chooser = Intent.createChooser(share, ctx.getString(R.string.chat_export_markdown))
-    ctx.startActivity(chooser)
+    runCatching {
+        val chooser = Intent.createChooser(share, ctx.getString(R.string.chat_export_markdown))
+        ctx.startActivity(chooser)
+    }
 }
 
 @Composable

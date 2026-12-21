@@ -215,6 +215,7 @@ interface AIProvider {
     suspend fun listModels(): ModelDiscoveryResult
     fun streamChat(request: ChatRequest): Flow<ChatStreamEvent>
     suspend fun generateEmbedding(input: List<String>, modelId: String? = null): EmbeddingResult
+    fun cancel(requestId: String) {}
 }
 
 data class VectorRecord(

@@ -74,6 +74,21 @@ data class AppChangelogEntry(
 object AppChangelogRegistry {
     val entries: List<AppChangelogEntry> = listOf(
         AppChangelogEntry(
+            versionName = "1.7.1",
+            versionCode = 10,
+            dateLabel = "2026-12-21",
+            highlightsEn = listOf(
+                "Fixed: Provider streaming & HTTP-200 error handling across OpenAI-compatible relays (100milionseek discovery & preset URL), Gemini (thoughtsTokenCount & cancel), and Anthropic (turn role merging & cancel); workflow streaming timeouts; full backup/restore parity; JNI UTF-8/temperature stability; double-tap send lock; and text/*/PDF share intents.",
+                "Security: Excluded vault/backups/documents/databases from Android cloud backup & device transfer, locked down WebView Playground subresources, redacted all secret formats (hms-, AQ., gsk_, xai-, or-, sk-proj-), enforced Sync SSRF/redirect/path-traversal & bounded reads, and capped DOCX XML decompression against zip-bombs.",
+                "Improved: Real-time cold-start + background update notifications with 'Don't show me today' dialog control, hybrid Rust core crate (neuron_core via CI cargo-ndk) with seamless Kotlin fallback, atomic VectorStore locking, bounded arithmetic parser depth, 65ms throttled streaming DB writes, and 48dp touch targets.",
+            ),
+            highlightsId = listOf(
+                "Perbaikan Bug: Penanganan error HTTP-200/SSE pada OpenAI-compatible (filter discovery & preset 100milionseek), Gemini (thoughtsTokenCount & cancel), dan Anthropic (gabung role & cancel); timeout streaming workflow; backup/restore penuh; kestabilan UTF-8/suhu JNI; kunci double-tap kirim; serta berbagi berkas text/*/PDF.",
+                "Keamanan: Kecualikan vault/backup/dokumen/database dari cloud backup & device transfer Android, isolasi ketat subresource WebView Playground, redaksi seluruh format kunci API, proteksi Sync dari SSRF/redirect/path-traversal, serta batas aman DOCX zip-bomb.",
+                "Peningkatan: Listener update real-time tiap buka aplikasi + notifikasi OS dan tombol 'Jangan tampilkan hari ini', fondasi mesin hybrid Rust (neuron_core lewat CI cargo-ndk) dengan fallback Kotlin otomatis, lock atomik VectorStore, batas kedalaman parser matematika, throttling DB 65ms, dan area sentuh 48dp.",
+            ),
+        ),
+        AppChangelogEntry(
             versionName = "1.7.0",
             versionCode = 9,
             dateLabel = "2026-12-21",
@@ -235,33 +250,43 @@ object AppChangelogRegistry {
 }
 
 object UpdateThrottleTracker {
-    const val SEVEN_DAYS_MS: Long = 7L * 24L * 60L * 60L * 1000L
     const val KEY_LAST_AUTO_CHECK_MS = "last_auto_update_check_ms"
     const val KEY_LAST_POPUP_AT_MS = "last_update_popup_at_ms"
+    const val KEY_SUPPRESSED_UPDATE_DATE = "update_popup_suppressed_date"
+    const val KEY_LAST_NOTIFIED_RELEASE_TAG = "last_notified_release_tag"
     const val KEY_FEATURE_TOUR_COMPLETED = "feature_tour_completed"
 
-    fun isDue(lastTimestampMs: Long?, nowMs: Long, intervalMs: Long = SEVEN_DAYS_MS): Boolean {
-        if (lastTimestampMs == null || lastTimestampMs <= 0L) return true
-        return (nowMs - lastTimestampMs) >= intervalMs
+    fun currentLocalDateString(
+        nowMs: Long = System.currentTimeMillis(),
+        timeZone: java.util.TimeZone = java.util.TimeZone.getDefault(),
+    ): String {
+        val sdf = java.text.SimpleDateFormat("yyyy-MM-dd", Locale.US)
+        sdf.timeZone = timeZone
+        return sdf.format(java.util.Date(nowMs))
     }
 
     fun shouldRunAutoCheck(
         privacyMode: String,
-        lastAutoCheckMs: Long?,
-        nowMs: Long,
-    ): Boolean {
-        if (privacyMode == "LOCAL_ONLY") return false
-        return isDue(lastAutoCheckMs, nowMs)
-    }
+        @Suppress("UNUSED_PARAMETER") lastAutoCheckMs: Long? = null,
+        @Suppress("UNUSED_PARAMETER") nowMs: Long = System.currentTimeMillis(),
+    ): Boolean = privacyMode != "LOCAL_ONLY"
 
-    fun shouldShowChangelogPopup(
-        lastPopupAtMs: Long?,
+    fun shouldShowDailyUpdatePopup(
+        suppressedDate: String?,
+        todayDate: String,
         hasNewRemoteRelease: Boolean,
         justUpgradedLocally: Boolean,
-        nowMs: Long,
     ): Boolean {
         if (!hasNewRemoteRelease && !justUpgradedLocally) return false
-        return isDue(lastPopupAtMs, nowMs)
+        return suppressedDate != todayDate
+    }
+
+    fun shouldSendUpdateNotification(
+        lastNotifiedTag: String?,
+        candidateTag: String,
+    ): Boolean {
+        val cleanTag = candidateTag.trim()
+        return cleanTag.isNotEmpty() && lastNotifiedTag != cleanTag
     }
 }
 

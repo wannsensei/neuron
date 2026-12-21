@@ -6,7 +6,7 @@
 
 **Your AI. Your Models. Your Knowledge.**
 
-[![Release](https://img.shields.io/badge/release-v1.7.0%20(Build%209)-0F766E?style=for-the-badge&logo=github)](https://github.com/wannsensei/neuron/releases/tag/v1.7.0)
+[![Release](https://img.shields.io/badge/release-v1.7.1%20(Build%2010)-0F766E?style=for-the-badge&logo=github)](https://github.com/wannsensei/neuron/releases/tag/v1.7.1)
 [![Build Android APK](https://img.shields.io/github/actions/workflow/status/wannsensei/neuron/build-apk.yml?branch=main&style=for-the-badge&label=CI%20Build&logo=githubactions&logoColor=white)](https://github.com/wannsensei/neuron/actions/workflows/build-apk.yml)
 [![Platform](https://img.shields.io/badge/Android-7.0%2B%20(API%2024%E2%80%9337)-3DDC84?style=for-the-badge&logo=android&logoColor=white)](#installation--updates)
 [![Kotlin](https://img.shields.io/badge/Kotlin-Jetpack%20Compose-7F52FF?style=for-the-badge&logo=kotlin&logoColor=white)](#architecture--tech-stack)
@@ -25,19 +25,19 @@
 **NEURON** is a private, local-first Android AI workspace built with native **Kotlin**, **Jetpack Compose**, and **Material 3** — zero developer relay servers, zero ads, and zero bundled shared API keys.
 
 - **Application ID:** `com.wannsensei.neuron`
-- **Current Version:** `v1.7.0` (`versionCode = 9`)
+- **Current Version:** `v1.7.1` (`versionCode = 10`)
 - **Languages:** English & Bahasa Indonesia (instant in-app switcher)
 - **Connect Everything:** Bring Your Own Key (BYOK) for OpenAI, Google Gemini, Anthropic, DeepSeek, Qwen, OpenRouter, or custom HTTPS OpenAI-compatible endpoints protected inside the **Android Keystore (AES-256-GCM)**.
 
 ---
 
-## What's New in `v1.7.0` (Build 9)
+## What's New in `v1.7.1` (Build 10)
 
-- **Real-Time Thinking Trace (`ChatGPT` / `Claude` Style)** — Live collapsible `Thinking… → Thought for X.Xs` accordion capturing `reasoning_content`, `reasoning`, `<think>` tags across chunk boundaries, Gemini `thought` parts, and Anthropic `thinking` blocks. Fixes blank `COMPLETED` replies on reasoning models with clear diagnostics.
-- **Interactive Code Playground (`Claude Artifacts` Style)** — Full-screen sandboxed `WebView` workspace right inside chat with **Preview** (HTML/CSS/JS/SVG/JSON/Markdown offline + optional CDN mode for Mermaid/React), editable **Code** tab (`Apply & Run`), live **Console** tab, **Mobile / Tablet / Full** viewport switcher, **Version history** (`v1`, `v2`, …), **SAF Save/Export**, and **Fix / Iterate in Chat**.
-- **Smart Non-Fighting Streaming Scroll** — No more forced snapping back to the top during streaming; scroll freely up or down with a floating **Jump to latest ↓** pill.
-- **Editorial Modern Chat UI** — Soft tinted user bubbles, clean reading surface, starter prompt cards on empty chat, enhanced code block cards (`Run`, `Wrap`, `Save`, `Copy`, line count), and rendered Markdown inside Updates release notes.
-- **Appearance & Theme Studio** — Live mini-workspace preview card, **AMOLED True Black**, 8 curated accent presets, custom `#RRGGBB` hex color picker with WCAG contrast pairing, locally bundled Google Fonts (**Plus Jakarta Sans**, **Space Grotesk**, **Newsreader**, **JetBrains Mono**), font scale slider (`85%–130%`), corner radius styles, chat bubble styles, layout density, and 1-tap Reset.
+- **Security:** Excluded vault, backup, document, and database directories from cloud backup & device transfer; isolated Code Playground `WebView` subresources from private/HTTP hosts; expanded `SecretRedactor` coverage; hardened Sync adapters (SSRF, redirects, path traversal) and bounded DOCX/attachment reads.
+- **Fixed:** Unified streaming cancellation across OpenAI-compatible, Gemini, and Anthropic; summed Gemini `thoughtsTokenCount`; filtered non-chat relay endpoints; eliminated workflow non-stream timeouts; fixed full backup/restore parity (`messageParts`, `workflowSteps`, FK checks); prevented double-tap duplicate sends; added `onNewIntent` and PDF/`text/*` share intake.
+- **Improved:** Throttled streaming SQLite writes, wrapped multi-step DAO mutations in Room transactions, raised Multi-Agent coordinator budget for thinking models, hardened JNI UTF-8 + temperature sampling, and refined touch targets.
+
+*(See [CHANGELOG.md](CHANGELOG.md) for `v1.7.0` Thinking Trace, Code Playground, Editorial Chat, and Theme Studio notes.)*
 
 ---
 

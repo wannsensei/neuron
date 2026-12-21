@@ -148,8 +148,11 @@
     <string name="tour_start">Mengerti, Mulai Pakai</string>
     <string name="setup_checklist_title">Setup Awal Singkat (Opsional)</string>
     <string name="popup_changelog_title">NEURON v%1$s · Yang Baru</string>
-    <string name="popup_update_weekly_note">Muncul maksimal 1x setiap 7 hari.</string>
+    <string name="popup_update_weekly_note">Diperiksa tiap buka aplikasi &amp; latar belakang hingga dijeda hari ini.</string>
+    <string name="popup_dont_show_today">Jangan tampilkan hari ini</string>
     <string name="popup_close">Tutup</string>
+    <string name="notif_channel_updates_name">Pembaruan Aplikasi</string>
+    <string name="notif_channel_updates_desc">Notifikasi saat versi terbaru NEURON dirilis di GitHub.</string>
 
     <string name="prompt_library_subtitle">Kumpulan template dengan pemicu / di chat</string>
     <string name="prompt_search_hint">Cari template atau /perintah</string>

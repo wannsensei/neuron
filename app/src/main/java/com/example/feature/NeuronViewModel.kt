@@ -206,6 +206,7 @@ class NeuronViewModel(
 
     private var streamingJob: Job? = null
     @Volatile private var activeCancelAction: (() -> Unit)? = null
+    @Volatile private var sendInFlight: Boolean = false
 
     // Derived settings
     val themeConfig: StateFlow<NeuronThemeConfig> = settings.map { list ->
@@ -421,8 +422,8 @@ class NeuronViewModel(
         systemDao.upsertSetting(UserSettingEntity(AppVersionMetadata.KEY_LAST_SEEN_DB_VERSION, AppVersionMetadata.DB_SCHEMA_VERSION.toString()))
     }
 
-    fun checkAutoUpdateIfDue() {
-        if (autoCheckAttemptedThisSession) return
+    fun checkAutoUpdateIfDue(forceShowPopup: Boolean = false) {
+        if (!forceShowPopup && autoCheckAttemptedThisSession) return
         val currentSettings = settings.value
         if (currentSettings.isEmpty()) return
         if (onboardingCompleted.value != true) return
@@ -430,13 +431,26 @@ class NeuronViewModel(
 
         viewModelScope.launch {
             val nowMs = System.currentTimeMillis()
-            val lastPopupMs = currentSettings.firstOrNull { it.key == UpdateThrottleTracker.KEY_LAST_POPUP_AT_MS }?.value?.toLongOrNull()
-            val lastCheckMs = currentSettings.firstOrNull { it.key == UpdateThrottleTracker.KEY_LAST_AUTO_CHECK_MS }?.value?.toLongOrNull()
+            val todayDate = UpdateThrottleTracker.currentLocalDateString(nowMs)
+            val suppressedDate = currentSettings.firstOrNull {
+                it.key == UpdateThrottleTracker.KEY_SUPPRESSED_UPDATE_DATE
+            }?.value
+            val lastNotifiedTag = currentSettings.firstOrNull {
+                it.key == UpdateThrottleTracker.KEY_LAST_NOTIFIED_RELEASE_TAG
+            }?.value
             val isId = appLanguage.value.isIndonesianActive()
 
-            // First check local just-upgraded changelog popup (at most 1x per 7 days)
+            // First check local just-upgraded changelog popup (unless muted today or explicitly forcing remote view)
             val localNotice = upgradeNotice.value
-            if (localNotice != null && UpdateThrottleTracker.shouldShowChangelogPopup(lastPopupMs, hasNewRemoteRelease = false, justUpgradedLocally = true, nowMs = nowMs)) {
+            if (!forceShowPopup &&
+                localNotice != null &&
+                UpdateThrottleTracker.shouldShowDailyUpdatePopup(
+                    suppressedDate = suppressedDate,
+                    todayDate = todayDate,
+                    hasNewRemoteRelease = false,
+                    justUpgradedLocally = true,
+                )
+            ) {
                 val entry = AppChangelogRegistry.forVersion(AppVersionMetadata.versionName) ?: AppChangelogRegistry.latest
                 _autoUpdatePopup.value = AutoUpdatePopupState(
                     versionName = entry.versionName,
@@ -449,44 +463,78 @@ class NeuronViewModel(
                 systemDao.upsertSetting(UserSettingEntity(AppVersionMetadata.KEY_LAST_SEEN_VERSION_CODE, AppVersionMetadata.versionCode.toString()))
                 systemDao.upsertSetting(UserSettingEntity(AppVersionMetadata.KEY_LAST_SEEN_VERSION_NAME, AppVersionMetadata.versionName))
                 systemDao.upsertSetting(UserSettingEntity(AppVersionMetadata.KEY_LAST_SEEN_DB_VERSION, AppVersionMetadata.DB_SCHEMA_VERSION.toString()))
-                return@launch
             }
 
-            // Remote GitHub Releases listener (max 1x per 7 days, respects LOCAL_ONLY)
+            // Real-time GitHub Releases check on every cold start (respects LOCAL_ONLY privacy mode)
             val privacy = routingPolicy.value?.privacyMode ?: "STANDARD"
-            if (!UpdateThrottleTracker.shouldRunAutoCheck(privacy, lastCheckMs, nowMs)) return@launch
+            if (!UpdateThrottleTracker.shouldRunAutoCheck(privacy)) return@launch
 
             systemDao.upsertSetting(UserSettingEntity(UpdateThrottleTracker.KEY_LAST_AUTO_CHECK_MS, nowMs.toString()))
             val result = AppUpdateChecker.checkLatestRelease(AppVersionMetadata.versionName)
             _updateCheckState.value = result
-            if (result is UpdateCheckState.UpdateAvailable &&
-                UpdateThrottleTracker.shouldShowChangelogPopup(lastPopupMs, hasNewRemoteRelease = true, justUpgradedLocally = false, nowMs = nowMs)
-            ) {
-                val previewLines = result.release.notesPreview
-                    .lines()
-                    .map { it.trim().removePrefix("-").removePrefix("*").trim() }
-                    .filter { it.isNotBlank() }
-                    .take(6)
-                    .ifEmpty {
-                        listOf(
-                            if (isId) "Rilis terbaru tersedia di GitHub Releases." else "A newer release is available on GitHub Releases.",
+            if (result is UpdateCheckState.UpdateAvailable) {
+                if (UpdateThrottleTracker.shouldSendUpdateNotification(lastNotifiedTag, result.release.tagName)) {
+                    val posted = com.example.background.AppUpdateNotifier.notifyUpdateAvailable(
+                        container.context,
+                        result.release,
+                        isId,
+                    )
+                    if (posted) {
+                        systemDao.upsertSetting(
+                            UserSettingEntity(
+                                UpdateThrottleTracker.KEY_LAST_NOTIFIED_RELEASE_TAG,
+                                result.release.tagName,
+                            ),
                         )
                     }
-                _autoUpdatePopup.value = AutoUpdatePopupState(
-                    versionName = result.release.tagName.removePrefix("v"),
-                    title = result.release.title,
-                    highlights = previewLines,
-                    releaseUrl = result.release.htmlUrl,
-                    isRemoteUpdate = true,
-                    remoteRelease = result.release,
+                }
+                val canShowPopup = forceShowPopup || UpdateThrottleTracker.shouldShowDailyUpdatePopup(
+                    suppressedDate = suppressedDate,
+                    todayDate = todayDate,
+                    hasNewRemoteRelease = true,
+                    justUpgradedLocally = false,
                 )
-                systemDao.upsertSetting(UserSettingEntity(UpdateThrottleTracker.KEY_LAST_POPUP_AT_MS, nowMs.toString()))
+                if (canShowPopup) {
+                    val previewLines = result.release.notesPreview
+                        .lines()
+                        .map { it.trim().removePrefix("-").removePrefix("*").trim() }
+                        .filter { it.isNotBlank() }
+                        .take(6)
+                        .ifEmpty {
+                            listOf(
+                                if (isId) "Rilis terbaru tersedia di GitHub Releases." else "A newer release is available on GitHub Releases.",
+                            )
+                        }
+                    _autoUpdatePopup.value = AutoUpdatePopupState(
+                        versionName = result.release.tagName.removePrefix("v"),
+                        title = result.release.title,
+                        highlights = previewLines,
+                        releaseUrl = result.release.htmlUrl,
+                        isRemoteUpdate = true,
+                        remoteRelease = result.release,
+                    )
+                    systemDao.upsertSetting(UserSettingEntity(UpdateThrottleTracker.KEY_LAST_POPUP_AT_MS, nowMs.toString()))
+                }
             }
         }
     }
 
     fun dismissAutoUpdatePopup() {
         _autoUpdatePopup.value = null
+    }
+
+    fun suppressAutoUpdatePopupToday() {
+        _autoUpdatePopup.value = null
+        viewModelScope.launch {
+            val today = UpdateThrottleTracker.currentLocalDateString()
+            systemDao.upsertSetting(
+                UserSettingEntity(UpdateThrottleTracker.KEY_SUPPRESSED_UPDATE_DATE, today),
+            )
+        }
+    }
+
+    fun forceShowRemoteUpdatePopup() {
+        checkAutoUpdateIfDue(forceShowPopup = true)
     }
 
     fun setAppLanguage(language: AppLanguage) = viewModelScope.launch {
@@ -573,7 +621,10 @@ class NeuronViewModel(
             httpCode = null,
             latencyMs = latency,
             errorCategory = if (res.isSuccess) null else "TTS_ERROR",
-            message = res.exceptionOrNull()?.message ?: "Synthesized speech (${outFile.length()} bytes)",
+            message = SecretRedactor.redact(
+                res.exceptionOrNull()?.message ?: "Synthesized speech (${outFile.length()} bytes)",
+                listOfNotNull(apiKey),
+            ),
         )
         return res
     }
@@ -865,108 +916,123 @@ class NeuronViewModel(
 
     fun sendMessage(rawText: String) {
         val text = rawText.trim()
-        if (text.isEmpty() || _isGenerating.value) return
+        if (text.isEmpty() || _isGenerating.value || sendInFlight) return
+        sendInFlight = true
         viewModelScope.launch {
-            var convId = _activeConversationId.value
-            if (convId == null) {
-                val policy = providerDao.getRoutingPolicy() ?: RoutingPolicyEntity()
-                val conv = ConversationEntity(
+            try {
+                var convId = _activeConversationId.value
+                if (convId == null) {
+                    val policy = providerDao.getRoutingPolicy() ?: RoutingPolicyEntity()
+                    val conv = ConversationEntity(
+                        id = newId(),
+                        title = text.take(42),
+                        modelId = policy.defaultChatModelId,
+                        privacyMode = policy.privacyMode,
+                    )
+                    chatDao.upsertConversation(conv)
+                    convId = conv.id
+                    _activeConversationId.value = convId
+                }
+                var conv = chatDao.getConversationById(convId) ?: return@launch
+                val existingMsgs = chatDao.getMessages(convId)
+                if (existingMsgs.isEmpty() && conv.title == "New conversation") {
+                    conv = conv.copy(title = text.take(42), updatedAt = nowMillis())
+                    chatDao.upsertConversation(conv)
+                }
+                val linkedMsgs = ensureLegacyLinearChainLinked(convId, existingMsgs)
+                val branches = chatDao.getMessageBranches(convId)
+                val lastVisibleId = ChatBranchResolver.resolveActivePath(linkedMsgs, branches).lastOrNull()?.message?.id
+
+                val attachment = _pendingAttachment.value
+                _pendingAttachment.value = null
+                _chatDraft.value = ""
+
+                val userMsg = MessageEntity(
                     id = newId(),
-                    title = text.take(42),
-                    modelId = policy.defaultChatModelId,
-                    privacyMode = policy.privacyMode,
-                )
-                chatDao.upsertConversation(conv)
-                convId = conv.id
-                _activeConversationId.value = convId
-            }
-            var conv = chatDao.getConversationById(convId) ?: return@launch
-            val existingMsgs = chatDao.getMessages(convId)
-            if (existingMsgs.isEmpty() && conv.title == "New conversation") {
-                conv = conv.copy(title = text.take(42), updatedAt = nowMillis())
-                chatDao.upsertConversation(conv)
-            }
-            val linkedMsgs = ensureLegacyLinearChainLinked(convId, existingMsgs)
-            val branches = chatDao.getMessageBranches(convId)
-            val lastVisibleId = ChatBranchResolver.resolveActivePath(linkedMsgs, branches).lastOrNull()?.message?.id
-
-            val attachment = _pendingAttachment.value
-            _pendingAttachment.value = null
-            _chatDraft.value = ""
-
-            val userMsg = MessageEntity(
-                id = newId(),
-                conversationId = convId,
-                parentMessageId = lastVisibleId,
-                branchIndex = 0,
-                role = "USER",
-                content = text,
-                status = "COMPLETED",
-            )
-            chatDao.upsertMessage(userMsg)
-            chatDao.upsertMessageBranch(
-                MessageBranchEntity(
-                    id = "${convId}_${lastVisibleId ?: ChatBranchResolver.ROOT_KEY}",
                     conversationId = convId,
-                    parentMessageId = lastVisibleId ?: ChatBranchResolver.ROOT_KEY,
-                    activeChildMessageId = userMsg.id,
-                ),
-            )
-            chatDao.upsertConversation(conv.copy(updatedAt = nowMillis()))
+                    parentMessageId = lastVisibleId,
+                    branchIndex = 0,
+                    role = "USER",
+                    content = text,
+                    status = "COMPLETED",
+                )
+                chatDao.upsertMessage(userMsg)
+                chatDao.upsertMessageBranch(
+                    MessageBranchEntity(
+                        id = "${convId}_${lastVisibleId ?: ChatBranchResolver.ROOT_KEY}",
+                        conversationId = convId,
+                        parentMessageId = lastVisibleId ?: ChatBranchResolver.ROOT_KEY,
+                        activeChildMessageId = userMsg.id,
+                    ),
+                )
+                chatDao.upsertConversation(conv.copy(updatedAt = nowMillis()))
 
-            runAssistantGeneration(convId, parentMessageId = userMsg.id, attachment = attachment)
+                runAssistantGeneration(convId, parentMessageId = userMsg.id, attachment = attachment)
+            } finally {
+                sendInFlight = false
+            }
         }
     }
 
     fun retryMessage(message: MessageEntity) {
-        if (_isGenerating.value) return
+        if (_isGenerating.value || sendInFlight) return
+        sendInFlight = true
         viewModelScope.launch {
-            val convId = message.conversationId
-            val linkedMsgs = ensureLegacyLinearChainLinked(convId, chatDao.getMessages(convId))
-            val currentMsg = linkedMsgs.firstOrNull { it.id == message.id } ?: message
-            if (currentMsg.role == "USER") {
-                val nextIdx = linkedMsgs.count { it.parentMessageId == currentMsg.id }
-                runAssistantGeneration(convId, parentMessageId = currentMsg.id, branchIndex = nextIdx, attachment = null)
-            } else {
-                // Non-destructive regenerate: create a new sibling assistant reply branch
-                val pId = currentMsg.parentMessageId
-                val pKey = pId ?: ChatBranchResolver.ROOT_KEY
-                val nextIdx = linkedMsgs.count { (it.parentMessageId ?: ChatBranchResolver.ROOT_KEY) == pKey }
-                runAssistantGeneration(convId, parentMessageId = pId, branchIndex = nextIdx, attachment = null)
+            try {
+                val convId = message.conversationId
+                val linkedMsgs = ensureLegacyLinearChainLinked(convId, chatDao.getMessages(convId))
+                val currentMsg = linkedMsgs.firstOrNull { it.id == message.id } ?: message
+                if (currentMsg.role == "USER") {
+                    val nextIdx = linkedMsgs.count { it.parentMessageId == currentMsg.id }
+                    runAssistantGeneration(convId, parentMessageId = currentMsg.id, branchIndex = nextIdx, attachment = null)
+                } else {
+                    // Non-destructive regenerate: create a new sibling assistant reply branch
+                    val pId = currentMsg.parentMessageId
+                    val pKey = pId ?: ChatBranchResolver.ROOT_KEY
+                    val nextIdx = linkedMsgs.count { (it.parentMessageId ?: ChatBranchResolver.ROOT_KEY) == pKey }
+                    runAssistantGeneration(convId, parentMessageId = pId, branchIndex = nextIdx, attachment = null)
+                }
+            } finally {
+                sendInFlight = false
             }
         }
     }
 
     fun editUserMessageAndRegenerate(message: MessageEntity, newContent: String) {
         val clean = newContent.trim()
-        if (clean.isEmpty() || _isGenerating.value) return
+        if (clean.isEmpty() || _isGenerating.value || sendInFlight) return
+        sendInFlight = true
         viewModelScope.launch {
-            val convId = message.conversationId
-            val linkedMsgs = ensureLegacyLinearChainLinked(convId, chatDao.getMessages(convId))
-            val currentMsg = linkedMsgs.firstOrNull { it.id == message.id } ?: message
-            val parentId = currentMsg.parentMessageId
-            val parentKey = parentId ?: ChatBranchResolver.ROOT_KEY
-            val nextIdx = linkedMsgs.count { (it.parentMessageId ?: ChatBranchResolver.ROOT_KEY) == parentKey }
+            try {
+                val convId = message.conversationId
+                val linkedMsgs = ensureLegacyLinearChainLinked(convId, chatDao.getMessages(convId))
+                val currentMsg = linkedMsgs.firstOrNull { it.id == message.id } ?: message
+                val parentId = currentMsg.parentMessageId
+                val parentKey = parentId ?: ChatBranchResolver.ROOT_KEY
+                val nextIdx = linkedMsgs.count { (it.parentMessageId ?: ChatBranchResolver.ROOT_KEY) == parentKey }
 
-            val newUserMsg = MessageEntity(
-                id = newId(),
-                conversationId = convId,
-                parentMessageId = parentId,
-                branchIndex = nextIdx,
-                role = "USER",
-                content = clean,
-                status = "COMPLETED",
-            )
-            chatDao.upsertMessage(newUserMsg)
-            chatDao.upsertMessageBranch(
-                MessageBranchEntity(
-                    id = "${convId}_$parentKey",
+                val newUserMsg = MessageEntity(
+                    id = newId(),
                     conversationId = convId,
-                    parentMessageId = parentKey,
-                    activeChildMessageId = newUserMsg.id,
-                ),
-            )
-            runAssistantGeneration(convId, parentMessageId = newUserMsg.id, branchIndex = 0, attachment = null)
+                    parentMessageId = parentId,
+                    branchIndex = nextIdx,
+                    role = "USER",
+                    content = clean,
+                    status = "COMPLETED",
+                )
+                chatDao.upsertMessage(newUserMsg)
+                chatDao.upsertMessageBranch(
+                    MessageBranchEntity(
+                        id = "${convId}_$parentKey",
+                        conversationId = convId,
+                        parentMessageId = parentKey,
+                        activeChildMessageId = newUserMsg.id,
+                    ),
+                )
+                runAssistantGeneration(convId, parentMessageId = newUserMsg.id, branchIndex = 0, attachment = null)
+            } finally {
+                sendInFlight = false
+            }
         }
     }
 
@@ -1034,6 +1100,7 @@ class NeuronViewModel(
                 status = "STREAMING",
             )
             val contentBuilder = StringBuilder()
+            var resolvedApiKey: String? = null
             try {
                 chatDao.upsertMessage(assistantMsg)
                 val parentKey = parentMessageId ?: ChatBranchResolver.ROOT_KEY
@@ -1130,6 +1197,7 @@ class NeuronViewModel(
                     activeCancelAction = {
                         viewModelScope.launch { container.localLlamaRuntime.cancel(assistantMsgId) }
                     }
+                    var lastLocalFlushMs = 0L
                     container.localLlamaRuntime.generate(
                         InferenceRequest(
                             requestId = assistantMsgId,
@@ -1144,7 +1212,11 @@ class NeuronViewModel(
                         when (ev) {
                             is InferenceEvent.TokenDelta -> {
                                 contentBuilder.append(ev.text)
-                                chatDao.upsertMessage(assistantMsg.copy(content = contentBuilder.toString(), status = "STREAMING"))
+                                val now = System.currentTimeMillis()
+                                if (now - lastLocalFlushMs >= 65L) {
+                                    lastLocalFlushMs = now
+                                    chatDao.upsertMessage(assistantMsg.copy(content = contentBuilder.toString(), status = "STREAMING"))
+                                }
                             }
                             is InferenceEvent.Completed -> {
                                 val latency = System.currentTimeMillis() - startMs
@@ -1197,12 +1269,11 @@ class NeuronViewModel(
                     }
                     retrieved.getOrNull()
                 } else null
+                resolvedApiKey = apiKey
 
                 val adapter = ProviderFactory.create(type, decision.provider.baseUrl, apiKey)
                 activeCancelAction = {
-                    if (adapter is com.example.integrations.providers.OpenAICompatibleProvider) {
-                        adapter.cancel(assistantMsgId)
-                    }
+                    adapter.cancel(assistantMsgId)
                 }
                 var finalStatus = "COMPLETED"
                 var finalFinishReason = "stop"
@@ -1213,6 +1284,7 @@ class NeuronViewModel(
                 var thinkingStartedAtMs: Long? = null
                 var thinkingEndedAtMs: Long? = null
                 var lastReasoningFlushMs = 0L
+                var lastContentFlushMs = 0L
                 val reasoningPartId = "${assistantMsgId}_reasoning"
 
                 suspend fun flushReasoning(isDone: Boolean) {
@@ -1262,7 +1334,11 @@ class NeuronViewModel(
                                 flushReasoning(isDone = true)
                             }
                             contentBuilder.append(ev.delta)
-                            chatDao.upsertMessage(assistantMsg.copy(content = contentBuilder.toString(), status = "STREAMING"))
+                            val now = System.currentTimeMillis()
+                            if (now - lastContentFlushMs >= 65L) {
+                                lastContentFlushMs = now
+                                chatDao.upsertMessage(assistantMsg.copy(content = contentBuilder.toString(), status = "STREAMING"))
+                            }
                         }
                         is ChatStreamEvent.Usage -> usageMeta = ev.metadata
                         is ChatStreamEvent.Completed -> finalFinishReason = ev.finishReason
@@ -1345,13 +1421,16 @@ class NeuronViewModel(
                     httpCode = httpCode,
                     latencyMs = latency,
                     errorCategory = errorCat,
-                    message = finalError ?: "Completed ($outTokens ${if (isEst) "est." else "actual"} output tokens)",
+                    message = SecretRedactor.redact(
+                        finalError ?: "Completed ($outTokens ${if (isEst) "est." else "actual"} output tokens)",
+                        listOfNotNull(apiKey),
+                    ),
                 )
             } catch (e: CancellationException) {
                 chatDao.upsertMessage(assistantMsg.copy(content = contentBuilder.toString(), status = "CANCELLED", updatedAt = nowMillis()))
                 throw e
             } catch (e: Exception) {
-                val msg = SecretRedactor.redact(e.message ?: "Unexpected generation error")
+                val msg = SecretRedactor.redact(e.message ?: "Unexpected generation error", listOfNotNull(resolvedApiKey))
                 chatDao.upsertMessage(
                     assistantMsg.copy(
                         content = contentBuilder.toString(),
@@ -1373,9 +1452,8 @@ class NeuronViewModel(
         runCatching {
             val name = queryFileName(context, uri) ?: "attachment"
             val mime = context.contentResolver.getType(uri) ?: "application/octet-stream"
-            val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+            val bytes = readUriBytesBounded(context, uri, maxBytes = 8L * 1024L * 1024L)
                 ?: error("Could not read attachment")
-            if (bytes.size > 8 * 1024 * 1024) error("Attachment exceeds 8 MB safety limit.")
             if (mime.startsWith("image/")) {
                 val b64 = android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP)
                 _pendingAttachment.value = ChatAttachmentPayload(name, mime, base64Data = b64)
@@ -1385,7 +1463,7 @@ class NeuronViewModel(
                 if (extracted.warning != null) notify(extracted.warning)
             }
             notify("Attached '$name'")
-        }.onFailure { notify("Attachment failed: ${it.message}") }
+        }.onFailure { notify("Attachment failed: ${SecretRedactor.redact(it.message ?: "Unexpected error")}") }
     }
 
     // --- Helper delegated to NeuronActions.kt for clean file modularity ---
@@ -1426,6 +1504,37 @@ class NeuronViewModel(
             return context.contentResolver.query(uri, null, null, null, null)?.use { cursor ->
                 val idx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
                 if (cursor.moveToFirst() && idx >= 0) cursor.getString(idx) else null
+            }
+        }
+
+        fun queryFileSize(context: Context, uri: Uri): Long? {
+            return runCatching {
+                context.contentResolver.query(uri, null, null, null, null)?.use { cursor ->
+                    val idx = cursor.getColumnIndex(OpenableColumns.SIZE)
+                    if (cursor.moveToFirst() && idx >= 0 && !cursor.isNull(idx)) cursor.getLong(idx) else null
+                }
+            }.getOrNull()
+        }
+
+        fun readUriBytesBounded(context: Context, uri: Uri, maxBytes: Long): ByteArray? {
+            val declaredSize = queryFileSize(context, uri)
+            if (declaredSize != null && declaredSize > maxBytes) {
+                error("File exceeds ${maxBytes / (1024 * 1024)} MB safety limit.")
+            }
+            return context.contentResolver.openInputStream(uri)?.use { input ->
+                val out = java.io.ByteArrayOutputStream()
+                val buf = ByteArray(8192)
+                var total = 0L
+                while (true) {
+                    val read = input.read(buf)
+                    if (read <= 0) break
+                    total += read
+                    if (total > maxBytes) {
+                        error("File exceeds ${maxBytes / (1024 * 1024)} MB safety limit.")
+                    }
+                    out.write(buf, 0, read)
+                }
+                out.toByteArray()
             }
         }
 

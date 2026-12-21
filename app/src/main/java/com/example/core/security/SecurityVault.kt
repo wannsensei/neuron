@@ -311,6 +311,33 @@ object UrlValidator {
         return out.toString(Charsets.UTF_8.name())
     }
 
+    fun readBoundedBytes(
+        body: okhttp3.ResponseBody?,
+        maxBytes: Long = DEFAULT_MAX_RESPONSE_BYTES,
+    ): ByteArray {
+        if (body == null) return ByteArray(0)
+        val declaredLen = body.contentLength()
+        if (declaredLen > maxBytes) {
+            body.close()
+            throw IllegalStateException("Response content length ($declaredLen bytes) exceeds $maxBytes byte security limit.")
+        }
+        val out = java.io.ByteArrayOutputStream()
+        val buf = ByteArray(8192)
+        var total = 0L
+        body.byteStream().use { input ->
+            while (true) {
+                val read = input.read(buf)
+                if (read <= 0) break
+                total += read
+                if (total > maxBytes) {
+                    throw IllegalStateException("Response body exceeded $maxBytes byte security limit.")
+                }
+                out.write(buf, 0, read)
+            }
+        }
+        return out.toByteArray()
+    }
+
     private fun isDisallowedInternalHost(host: String): Boolean {
         if (host == "localhost" || host.endsWith(".local") || host.endsWith(".internal") || host == "0.0.0.0" || host == "::1") return true
         if (host.startsWith("127.") || host.startsWith("10.") || host.startsWith("192.168.") || host.startsWith("169.254.") || host.startsWith("0.")) return true

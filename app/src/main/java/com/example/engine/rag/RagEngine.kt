@@ -8,12 +8,15 @@ import com.example.core.database.RetrievalRecordEntity
 import com.example.core.domain.VectorMatch
 import com.example.core.domain.VectorRecord
 import com.example.core.domain.VectorStore
+import com.example.integrations.rust.NeuronRustBridge
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
 import java.io.File
+import java.util.concurrent.ConcurrentHashMap
 import java.util.zip.ZipInputStream
 import kotlin.math.ln
 import kotlin.math.sqrt
@@ -25,6 +28,8 @@ data class ExtractedDocument(
 )
 
 object DocumentTextExtractor {
+    private const val MAX_DOCX_XML_BYTES = 8 * 1024 * 1024 // 8 MiB zip-bomb guard
+
     fun extract(fileName: String, mimeType: String, bytes: ByteArray): ExtractedDocument {
         val lower = fileName.lowercase()
         return when {
@@ -47,33 +52,53 @@ object DocumentTextExtractor {
 
     private fun extractDocx(bytes: ByteArray): ExtractedDocument {
         return runCatching {
-            val xmlBuilder = StringBuilder()
+            var xmlContent: String? = null
             ZipInputStream(ByteArrayInputStream(bytes)).use { zis ->
                 var entry = zis.nextEntry
                 while (entry != null) {
                     if (entry.name == "word/document.xml") {
-                        xmlBuilder.append(String(zis.readBytes(), Charsets.UTF_8))
+                        val out = ByteArrayOutputStream()
+                        val buf = ByteArray(8192)
+                        var total = 0
+                        while (true) {
+                            val read = zis.read(buf)
+                            if (read <= 0) break
+                            total += read
+                            if (total > MAX_DOCX_XML_BYTES) {
+                                return ExtractedDocument("", null, "DOCX document.xml exceeds safe extraction limit (8 MB).")
+                            }
+                            out.write(buf, 0, read)
+                        }
+                        xmlContent = out.toString(Charsets.UTF_8.name())
                         break
                     }
                     entry = zis.nextEntry
                 }
             }
-            if (xmlBuilder.isEmpty()) {
+            val rawXml = xmlContent
+            if (rawXml.isNullOrEmpty()) {
                 return ExtractedDocument("", null, "DOCX archive is missing word/document.xml")
             }
-            val cleaned = xmlBuilder.toString()
-                .replace(Regex("</w:p>"), "\n")
-                .replace(Regex("<[^>]+>"), "")
-                .replace("&amp;", "&")
-                .replace("&lt;", "<")
-                .replace("&gt;", ">")
-                .replace("&quot;", "\"")
-                .replace("&apos;", "'")
-                .trim()
+            val cleaned = NeuronRustBridge.cleanDocxXml(rawXml, ::cleanDocxXmlKotlin)
             ExtractedDocument(cleaned, pageCount = 1)
         }.getOrElse {
             ExtractedDocument("", null, "Failed to parse DOCX: ${it.message}")
         }
+    }
+
+    internal fun cleanDocxXmlKotlin(rawXml: String): String {
+        return rawXml
+            .replace(Regex("</w:p>"), "\n")
+            .replace(Regex("<w:br[^>]*/?>"), "\n")
+            .replace(Regex("<w:tab[^>]*/?>"), " ")
+            .replace(Regex("<[^>]+>"), "")
+            .replace("&amp;", "&")
+            .replace("&lt;", "<")
+            .replace("&gt;", ">")
+            .replace("&quot;", "\"")
+            .replace("&apos;", "'")
+            .replace(Regex("\n{3,}"), "\n\n")
+            .trim()
     }
 
     /**
@@ -114,6 +139,12 @@ object TextChunker {
         text: String,
         chunkSizeChars: Int = 800,
         overlapChars: Int = 120,
+    ): List<String> = NeuronRustBridge.chunkText(text, chunkSizeChars, overlapChars, ::chunkKotlin)
+
+    internal fun chunkKotlin(
+        text: String,
+        chunkSizeChars: Int = 800,
+        overlapChars: Int = 120,
     ): List<String> {
         val normalized = text.replace("\r\n", "\n").trim()
         if (normalized.isEmpty()) return emptyList()
@@ -137,12 +168,17 @@ object TextChunker {
 }
 
 /**
- * Local file-backed VectorStore implementing cosine similarity with strict embedding-space guarding.
+ * Local file-backed VectorStore implementing cosine similarity with strict embedding-space guarding,
+ * per-collection synchronization locks, and atomic temp-file writes.
  */
 class FileVectorStore(private val baseDir: File) : VectorStore {
+    private val collectionLocks = ConcurrentHashMap<String, Any>()
+
     init {
         if (!baseDir.exists()) baseDir.mkdirs()
     }
+
+    private fun lockFor(collectionId: String): Any = collectionLocks.computeIfAbsent(collectionId) { Any() }
 
     private fun collectionFile(collectionId: String): File {
         val safe = collectionId.replace(Regex("[^A-Za-z0-9._-]"), "_")
@@ -153,23 +189,25 @@ class FileVectorStore(private val baseDir: File) : VectorStore {
 
     override suspend fun upsert(collectionId: String, vectors: List<VectorRecord>) = withContext(Dispatchers.IO) {
         if (vectors.isEmpty()) return@withContext
-        val existing = loadRecords(collectionId).toMutableList()
-        val expectedDim = existing.firstOrNull()?.dimensions ?: vectors.first().dimensions
-        val expectedModel = existing.firstOrNull()?.modelId ?: vectors.first().modelId
-        for (v in vectors) {
-            if (v.dimensions != expectedDim || v.modelId != expectedModel) {
-                throw IllegalStateException(
-                    "Embedding space mismatch in collection '$collectionId': expected model=$expectedModel dim=$expectedDim, got model=${v.modelId} dim=${v.dimensions}",
-                )
+        synchronized(lockFor(collectionId)) {
+            val existing = loadRecords(collectionId).toMutableList()
+            val expectedDim = existing.firstOrNull()?.dimensions ?: vectors.first().dimensions
+            val expectedModel = existing.firstOrNull()?.modelId ?: vectors.first().modelId
+            for (v in vectors) {
+                if (v.dimensions != expectedDim || v.modelId != expectedModel) {
+                    throw IllegalStateException(
+                        "Embedding space mismatch in collection '$collectionId': expected model=$expectedModel dim=$expectedDim, got model=${v.modelId} dim=${v.dimensions}",
+                    )
+                }
+                existing.removeAll { it.id == v.id }
+                existing.add(v)
             }
-            existing.removeAll { it.id == v.id }
-            existing.add(v)
+            saveRecords(collectionId, existing)
         }
-        saveRecords(collectionId, existing)
     }
 
     override suspend fun search(collectionId: String, query: FloatArray, limit: Int): List<VectorMatch> = withContext(Dispatchers.IO) {
-        val records = loadRecords(collectionId)
+        val records = synchronized(lockFor(collectionId)) { loadRecords(collectionId) }
         if (records.isEmpty()) return@withContext emptyList()
         if (records.first().dimensions != query.size) {
             throw IllegalStateException("Query embedding dimension (${query.size}) does not match index dimension (${records.first().dimensions}).")
@@ -187,19 +225,25 @@ class FileVectorStore(private val baseDir: File) : VectorStore {
     }
 
     override suspend fun delete(collectionId: String, ids: List<String>) = withContext(Dispatchers.IO) {
-        val idSet = ids.toSet()
-        val filtered = loadRecords(collectionId).filterNot { it.id in idSet }
-        saveRecords(collectionId, filtered)
+        synchronized(lockFor(collectionId)) {
+            val idSet = ids.toSet()
+            val filtered = loadRecords(collectionId).filterNot { it.id in idSet }
+            saveRecords(collectionId, filtered)
+        }
     }
 
     override suspend fun deleteByDocument(collectionId: String, documentId: String) = withContext(Dispatchers.IO) {
-        val filtered = loadRecords(collectionId).filterNot { it.documentId == documentId }
-        saveRecords(collectionId, filtered)
+        synchronized(lockFor(collectionId)) {
+            val filtered = loadRecords(collectionId).filterNot { it.documentId == documentId }
+            saveRecords(collectionId, filtered)
+        }
     }
 
     override suspend fun clearCollection(collectionId: String) = withContext(Dispatchers.IO) {
-        val file = collectionFile(collectionId)
-        if (file.exists()) file.delete()
+        synchronized(lockFor(collectionId)) {
+            val file = collectionFile(collectionId)
+            if (file.exists()) file.delete()
+        }
     }
 
     private fun loadRecords(collectionId: String): List<VectorRecord> {
@@ -241,11 +285,22 @@ class FileVectorStore(private val baseDir: File) : VectorStore {
                     .put("e", e),
             )
         }
-        collectionFile(collectionId).writeText(arr.toString())
+        val target = collectionFile(collectionId)
+        val tmp = File(target.parentFile, "${target.name}.tmp")
+        tmp.writeText(arr.toString(), Charsets.UTF_8)
+        if (target.exists() && !tmp.renameTo(target)) {
+            tmp.copyTo(target, overwrite = true)
+            tmp.delete()
+        } else if (!target.exists()) {
+            tmp.renameTo(target)
+        }
     }
 
     companion object {
-        fun cosineSimilarity(a: FloatArray, b: FloatArray): Float {
+        fun cosineSimilarity(a: FloatArray, b: FloatArray): Float =
+            NeuronRustBridge.cosineSimilarity(a, b, ::cosineSimilarityKotlin)
+
+        internal fun cosineSimilarityKotlin(a: FloatArray, b: FloatArray): Float {
             if (a.size != b.size || a.isEmpty()) return 0f
             var dot = 0.0
             var normA = 0.0

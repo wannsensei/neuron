@@ -2,6 +2,8 @@ package com.example.feature
 
 import android.content.Context
 import android.net.Uri
+import android.provider.OpenableColumns
+import androidx.room.withTransaction
 import com.example.background.NeuronWorkScheduler
 import com.example.core.common.newId
 import com.example.core.common.nowMillis
@@ -57,38 +59,40 @@ fun NeuronViewModel.saveProvider(
                 d.container.credentialVault.store(newRefId, cleanedKey.toByteArray(Charsets.UTF_8))
             }
 
-            // Upsert parent ProviderEntity BEFORE child CredentialReferenceEntity (FK constraint).
-            d.providerDao.upsertProvider(
-                ProviderEntity(
-                    id = providerId,
-                    name = trimmedName,
-                    type = type.name,
-                    baseUrl = validUrl.getOrThrow(),
-                    isEnabled = existing?.isEnabled ?: true,
-                    isCustom = type == ProviderType.CUSTOM,
-                    allowLocalHttp = allowLocalHttp,
-                    status = existing?.status ?: "UNVERIFIED",
-                    credentialRefId = newRefId,
-                    createdAt = existing?.createdAt ?: nowMillis(),
-                    updatedAt = nowMillis(),
-                    version = (existing?.version ?: 0) + 1,
-                ),
-            )
-
-            if (cleanedKey != null && newRefId != null) {
-                val masked = if (cleanedKey.length >= 8) "${cleanedKey.take(3)}...${cleanedKey.takeLast(4)}" else "••••"
-                d.providerDao.upsertCredentialRef(
-                    CredentialReferenceEntity(
-                        id = newRefId,
-                        providerId = providerId,
-                        label = "$trimmedName Key",
-                        maskedHint = masked,
+            d.container.database.withTransaction {
+                // Upsert parent ProviderEntity BEFORE child CredentialReferenceEntity (FK constraint).
+                d.providerDao.upsertProvider(
+                    ProviderEntity(
+                        id = providerId,
+                        name = trimmedName,
+                        type = type.name,
+                        baseUrl = validUrl.getOrThrow(),
+                        isEnabled = existing?.isEnabled ?: true,
+                        isCustom = type == ProviderType.CUSTOM,
+                        allowLocalHttp = allowLocalHttp,
+                        status = existing?.status ?: "UNVERIFIED",
+                        credentialRefId = newRefId,
+                        createdAt = existing?.createdAt ?: nowMillis(),
+                        updatedAt = nowMillis(),
+                        version = (existing?.version ?: 0) + 1,
                     ),
                 )
+
+                if (cleanedKey != null && newRefId != null) {
+                    val masked = if (cleanedKey.length >= 8) "${cleanedKey.take(3)}...${cleanedKey.takeLast(4)}" else "••••"
+                    d.providerDao.upsertCredentialRef(
+                        CredentialReferenceEntity(
+                            id = newRefId,
+                            providerId = providerId,
+                            label = "$trimmedName Key",
+                            maskedHint = masked,
+                        ),
+                    )
+                }
             }
             d.notify("Provider '$trimmedName' saved securely.")
         }.onFailure { err ->
-            d.notify("Failed to save provider: ${SecretRedactor.redact(err.message ?: err.javaClass.simpleName)}")
+            d.notify("Failed to save provider: ${SecretRedactor.redact(err.message ?: err.javaClass.simpleName, listOfNotNull(cleanedKey))}")
         }
     }
 }
@@ -137,7 +141,7 @@ fun NeuronViewModel.testProviderConnection(provider: ProviderEntity) = getDeps()
                     lastCheckedAt = nowMillis(),
                 ),
             )
-            d.logRequest("TEST_CONN", provider.name, null, "CLOUD_API", if (result.success) "SUCCESS" else "FAILED", result.httpCode, result.latencyMs, if (result.success) null else "CONNECTION_ERROR", result.message)
+            d.logRequest("TEST_CONN", provider.name, null, "CLOUD_API", if (result.success) "SUCCESS" else "FAILED", result.httpCode, result.latencyMs, if (result.success) null else "CONNECTION_ERROR", SecretRedactor.redact(result.message, listOfNotNull(secret)))
             d.notify("${provider.name}: ${result.message} (${result.latencyMs}ms)")
         } catch (e: Exception) {
             d.notify("Test failed: ${SecretRedactor.redact(e.message ?: "Unexpected error")}")
@@ -189,8 +193,9 @@ fun NeuronViewModel.discoverModels(provider: ProviderEntity) = getDeps().let { d
             }
             is ModelDiscoveryResult.Unsupported -> d.notify(res.reason)
             is ModelDiscoveryResult.Failure -> {
-                d.logRequest("DISCOVERY", provider.name, null, "CLOUD_API", "FAILED", res.httpCode, 0L, "DISCOVERY_ERROR", res.message)
-                d.notify("Discovery failed: ${res.message}")
+                val safeMsg = SecretRedactor.redact(res.message, listOfNotNull(secret))
+                d.logRequest("DISCOVERY", provider.name, null, "CLOUD_API", "FAILED", res.httpCode, 0L, "DISCOVERY_ERROR", safeMsg)
+                d.notify("Discovery failed: $safeMsg")
             }
         }
         } catch (e: Exception) {
@@ -232,11 +237,13 @@ fun NeuronViewModel.registerManualModel(
 
 fun NeuronViewModel.setDefaultChatModel(model: AIModelEntity) = getDeps().let { d ->
     d.scope.launch {
-        val currentPolicy = d.providerDao.getRoutingPolicy() ?: RoutingPolicyEntity()
-        d.providerDao.upsertRoutingPolicy(currentPolicy.copy(defaultChatModelId = model.id, updatedAt = nowMillis()))
-        d.providerDao.getAllModels().forEach {
-            if (it.isDefaultChat != (it.id == model.id)) {
-                d.providerDao.upsertModel(it.copy(isDefaultChat = it.id == model.id))
+        d.container.database.withTransaction {
+            val currentPolicy = d.providerDao.getRoutingPolicy() ?: RoutingPolicyEntity()
+            d.providerDao.upsertRoutingPolicy(currentPolicy.copy(defaultChatModelId = model.id, updatedAt = nowMillis()))
+            d.providerDao.getAllModels().forEach {
+                if (it.isDefaultChat != (it.id == model.id)) {
+                    d.providerDao.upsertModel(it.copy(isDefaultChat = it.id == model.id))
+                }
             }
         }
         d.notify("Default model set to ${model.displayName}.")
@@ -310,7 +317,7 @@ fun NeuronViewModel.importGgufModel(context: Context, uri: Uri) = getDeps().let 
             )
             d.notify("Imported GGUF '${meta.modelName}' (${meta.architecture} / ${meta.quantizationGuess}).")
         }.onFailure {
-            d.notify("GGUF import failed: ${it.message}")
+            d.notify("GGUF import failed: ${SecretRedactor.redact(it.message ?: "Unexpected error")}")
         }
         d.busyOperation.value = null
     }
@@ -380,7 +387,8 @@ fun NeuronViewModel.importDocumentToKb(context: Context, kb: KnowledgeBaseEntity
         runCatching {
             val fileName = NeuronViewModel.queryFileName(context, uri) ?: "document.txt"
             val mime = context.contentResolver.getType(uri) ?: "application/octet-stream"
-            val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: error("Cannot read file")
+            val bytes = NeuronViewModel.readUriBytesBounded(context, uri, maxBytes = 24L * 1024L * 1024L)
+                ?: error("Cannot read file")
             val hash = sha256Hex(bytes)
             val savedFile = File(d.container.documentsDir, "${docId}_${fileName.replace(Regex("[^A-Za-z0-9._-]"), "_")}")
             savedFile.writeBytes(bytes)
@@ -410,11 +418,13 @@ fun NeuronViewModel.importDocumentToKb(context: Context, kb: KnowledgeBaseEntity
             d.knowledgeDao.upsertDocument(doc)
 
             val chunks = buildChunkEntities(kb.id, docId, extracted.text, kb.chunkSizeChars, kb.chunkOverlapChars)
-            d.knowledgeDao.insertChunks(chunks)
-            d.knowledgeDao.upsertDocument(doc.copy(status = "READY", progressPercent = 100, chunkCount = chunks.size, updatedAt = nowMillis()))
+            d.container.database.withTransaction {
+                d.knowledgeDao.insertChunks(chunks)
+                d.knowledgeDao.upsertDocument(doc.copy(status = "READY", progressPercent = 100, chunkCount = chunks.size, updatedAt = nowMillis()))
+            }
             d.notify("Indexed '$fileName' (${chunks.size} chunks).")
         }.onFailure {
-            d.notify("Document import failed: ${it.message}")
+            d.notify("Document import failed: ${SecretRedactor.redact(it.message ?: "Unexpected error")}")
         }
         d.busyOperation.value = null
     }
@@ -482,23 +492,25 @@ fun NeuronViewModel.saveAgent(
 ) = getDeps().let { d ->
     d.scope.launch {
         val id = existingId ?: newId()
-        d.agentDao.upsertAgent(
-            AgentEntity(
-                id = id,
-                name = name.trim(),
-                description = description.trim(),
-                systemInstructions = instructions.trim(),
-                modelId = modelId,
-                memoryScope = memoryScope,
-                useMemory = useMemory,
-                updatedAt = nowMillis(),
-            ),
-        )
-        d.agentDao.clearKnowledgeLinks(id)
-        knowledgeIds.forEach { d.agentDao.upsertKnowledgeLink(AgentKnowledgeLinkEntity(id, it)) }
-        d.agentDao.clearToolPermissions(id)
-        allowedToolIds.forEach {
-            d.agentDao.upsertToolPermission(AgentToolPermissionEntity(id, it, isAllowed = true, requireConfirmation = true))
+        d.container.database.withTransaction {
+            d.agentDao.upsertAgent(
+                AgentEntity(
+                    id = id,
+                    name = name.trim(),
+                    description = description.trim(),
+                    systemInstructions = instructions.trim(),
+                    modelId = modelId,
+                    memoryScope = memoryScope,
+                    useMemory = useMemory,
+                    updatedAt = nowMillis(),
+                ),
+            )
+            d.agentDao.clearKnowledgeLinks(id)
+            knowledgeIds.forEach { d.agentDao.upsertKnowledgeLink(AgentKnowledgeLinkEntity(id, it)) }
+            d.agentDao.clearToolPermissions(id)
+            allowedToolIds.forEach {
+                d.agentDao.upsertToolPermission(AgentToolPermissionEntity(id, it, isAllowed = true, requireConfirmation = true))
+            }
         }
         d.notify("Agent '$name' saved.")
     }
@@ -570,24 +582,26 @@ fun NeuronViewModel.connectAndDiscoverMcp(server: MCPServerEntity) = getDeps().l
                 is McpResult.Success -> {
                     when (val toolsRes = client.listTools()) {
                         is McpResult.Success -> {
-                            d.toolDao.deleteToolsByMcpServer(server.id)
-                            toolsRes.data.forEach { t ->
-                                d.toolDao.upsertTool(
-                                    ToolDefinitionEntity(
-                                        id = "mcp_${server.id}_${t.name}",
-                                        name = t.name,
-                                        description = t.description,
-                                        source = "MCP",
-                                        mcpServerId = server.id,
-                                        inputSchemaJson = t.inputSchemaJson,
-                                        riskLevel = "MEDIUM",
-                                        requiresConfirmation = true,
-                                    ),
+                            d.container.database.withTransaction {
+                                d.toolDao.deleteToolsByMcpServer(server.id)
+                                toolsRes.data.forEach { t ->
+                                    d.toolDao.upsertTool(
+                                        ToolDefinitionEntity(
+                                            id = "mcp_${server.id}_${t.name}",
+                                            name = t.name,
+                                            description = t.description,
+                                            source = "MCP",
+                                            mcpServerId = server.id,
+                                            inputSchemaJson = t.inputSchemaJson,
+                                            riskLevel = "MEDIUM",
+                                            requiresConfirmation = true,
+                                        ),
+                                    )
+                                }
+                                d.toolDao.upsertMcpServer(
+                                    server.copy(status = "CONNECTED", discoveredToolCount = toolsRes.data.size, lastConnectedAt = nowMillis(), lastError = null),
                                 )
                             }
-                            d.toolDao.upsertMcpServer(
-                                server.copy(status = "CONNECTED", discoveredToolCount = toolsRes.data.size, lastConnectedAt = nowMillis(), lastError = null),
-                            )
                             d.notify("Connected to ${init.data}. Discovered ${toolsRes.data.size} tools.")
                         }
                         is McpResult.Failure -> {
@@ -635,9 +649,11 @@ fun NeuronViewModel.createWorkflow(
             triggerType = if (scheduleMinutes != null) "SCHEDULED" else "MANUAL",
             scheduleIntervalMinutes = scheduleMinutes,
         )
-        d.toolDao.upsertWorkflow(wf)
-        steps.forEachIndexed { idx, s ->
-            d.toolDao.upsertWorkflowStep(s.copy(id = newId(), workflowId = wfId, orderIndex = idx))
+        d.container.database.withTransaction {
+            d.toolDao.upsertWorkflow(wf)
+            steps.forEachIndexed { idx, s ->
+                d.toolDao.upsertWorkflowStep(s.copy(id = newId(), workflowId = wfId, orderIndex = idx))
+            }
         }
         if (scheduleMinutes != null) {
             NeuronWorkScheduler.scheduleWorkflow(d.container.context, wfId, scheduleMinutes)
@@ -679,10 +695,12 @@ fun NeuronViewModel.updateWorkflow(
             scheduleIntervalMinutes = scheduleMinutes,
             updatedAt = nowMillis(),
         )
-        d.toolDao.upsertWorkflow(updated)
-        d.toolDao.clearWorkflowSteps(existing.id)
-        steps.forEachIndexed { idx, s ->
-            d.toolDao.upsertWorkflowStep(s.copy(id = newId(), workflowId = existing.id, orderIndex = idx))
+        d.container.database.withTransaction {
+            d.toolDao.upsertWorkflow(updated)
+            d.toolDao.clearWorkflowSteps(existing.id)
+            steps.forEachIndexed { idx, s ->
+                d.toolDao.upsertWorkflowStep(s.copy(id = newId(), workflowId = existing.id, orderIndex = idx))
+            }
         }
         if (scheduleMinutes != null) {
             NeuronWorkScheduler.scheduleWorkflow(d.container.context, existing.id, scheduleMinutes)
@@ -705,9 +723,11 @@ fun NeuronViewModel.duplicateWorkflow(wf: WorkflowEntity) = getDeps().let { d ->
             createdAt = nowMillis(),
             updatedAt = nowMillis(),
         )
-        d.toolDao.upsertWorkflow(copy)
-        srcSteps.forEachIndexed { idx, s ->
-            d.toolDao.upsertWorkflowStep(s.copy(id = newId(), workflowId = newWfId, orderIndex = idx))
+        d.container.database.withTransaction {
+            d.toolDao.upsertWorkflow(copy)
+            srcSteps.forEachIndexed { idx, s ->
+                d.toolDao.upsertWorkflowStep(s.copy(id = newId(), workflowId = newWfId, orderIndex = idx))
+            }
         }
         d.notify("Duplicated '${wf.name}' (${srcSteps.size} steps).")
     }
@@ -822,7 +842,7 @@ fun NeuronViewModel.exportBackup(password: String?) = getDeps().let { d ->
             res.onSuccess { rec ->
                 d.notify("Backup created: ${rec.fileName} (${rec.itemSummary})")
             }.onFailure {
-                d.notify("Backup failed: ${it.message}")
+                d.notify("Backup failed: ${SecretRedactor.redact(it.message ?: "Unexpected error")}")
             }
         } finally {
             d.busyOperation.value = null
@@ -838,7 +858,7 @@ fun NeuronViewModel.previewBackupFromFile(record: BackupRecordEntity, password: 
         }.onSuccess { pair ->
             d.backupPreview.value = pair
         }.onFailure {
-            d.notify("Cannot inspect backup: ${it.message}")
+            d.notify("Cannot inspect backup: ${SecretRedactor.redact(it.message ?: "Unexpected error")}")
         }
     }
 }
@@ -848,7 +868,7 @@ fun NeuronViewModel.confirmRestoreBackup() = getDeps().let { d ->
         val pair = d.backupPreview.value ?: return@launch
         val res = d.container.backupEngine.restoreFromJson(pair.second)
         d.backupPreview.value = null
-        d.notify(res.getOrElse { "Restore failed: ${it.message}" })
+        d.notify(res.getOrElse { "Restore failed: ${SecretRedactor.redact(it.message ?: "Unexpected error")}" })
     }
 }
 

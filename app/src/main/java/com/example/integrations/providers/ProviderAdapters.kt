@@ -14,6 +14,7 @@ import com.example.core.domain.ModelVerificationStatus
 import com.example.core.domain.ProviderType
 import com.example.core.domain.UsageMetadata
 import com.example.core.security.SecretRedactor
+import com.example.core.security.UrlValidator
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -104,7 +105,7 @@ object ProviderPresetCatalog {
             id = "100milionseek",
             name = "100milionseek",
             type = ProviderType.OPENAI_COMPATIBLE,
-            defaultBaseUrl = "https://api.100milionseek.com/v1",
+            defaultBaseUrl = "https://100milionseek.top/v1",
             supportsDiscovery = true,
             supportsEmbeddings = false,
             note = "1-tap OpenAI-compatible preset (edit base URL if your relay differs).",
@@ -178,6 +179,7 @@ object NeuronHttpClient {
 }
 
 private val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
+private const val PROVIDER_MAX_BODY_BYTES = 8L * 1024L * 1024L
 
 /**
  * Adapter for OpenAI, OpenAI-compatible gateways, and custom compatible endpoints.
@@ -211,7 +213,7 @@ class OpenAICompatibleProvider(
                 .build()
             client.newCall(req).execute().use { resp ->
                 val latency = System.currentTimeMillis() - start
-                val body = resp.body?.string().orEmpty()
+                val body = UrlValidator.readBoundedBody(resp.body, PROVIDER_MAX_BODY_BYTES)
                 if (resp.isSuccessful) {
                     ConnectionResult(
                         success = true,
@@ -247,7 +249,7 @@ class OpenAICompatibleProvider(
                 .get()
                 .build()
             client.newCall(req).execute().use { resp ->
-                val body = resp.body?.string().orEmpty()
+                val body = UrlValidator.readBoundedBody(resp.body, PROVIDER_MAX_BODY_BYTES)
                 if (!resp.isSuccessful) {
                     return@withContext ModelDiscoveryResult.Failure(
                         message = "HTTP ${resp.code}: ${extractErrorMessage(body)}",
@@ -259,6 +261,12 @@ class OpenAICompatibleProvider(
                     JSONArray(trimmedBody)
                 } else {
                     val root = JSONObject(trimmedBody)
+                    if (root.has("error") && !root.isNull("error")) {
+                        return@withContext ModelDiscoveryResult.Failure(
+                            message = SecretRedactor.redact(extractErrorMessage(trimmedBody), knownSecrets),
+                            httpCode = resp.code,
+                        )
+                    }
                     root.optJSONArray("data") ?: root.optJSONArray("models") ?: JSONArray()
                 }
                 val models = buildList {
@@ -267,6 +275,7 @@ class OpenAICompatibleProvider(
                         val id = obj.optString("id").takeIf { it.isNotBlank() }
                             ?: obj.optString("name").takeIf { it.isNotBlank() }
                             ?: continue
+                        if (!isOpenAiChatEndpointCompatible(obj)) continue
                         val lower = id.lowercase()
                         val isEmbed = lower.contains("embed")
                         val isVision = lower.contains("4o") || lower.contains("vision") || lower.contains("gemini") || lower.contains("claude-3")
@@ -355,7 +364,7 @@ class OpenAICompatibleProvider(
         try {
             call.execute().use { resp ->
                 if (!resp.isSuccessful) {
-                    val errBody = resp.body?.string().orEmpty()
+                    val errBody = UrlValidator.readBoundedBody(resp.body, PROVIDER_MAX_BODY_BYTES)
                     emit(
                         ChatStreamEvent.Failure(
                             message = SecretRedactor.redact("HTTP ${resp.code}: ${extractErrorMessage(errBody)}", knownSecrets),
@@ -370,7 +379,19 @@ class OpenAICompatibleProvider(
                 val contentType = resp.header("Content-Type").orEmpty().lowercase()
                 val treatAsNonStream = !request.stream || (contentType.contains("application/json") && !contentType.contains("event-stream"))
                 if (treatAsNonStream) {
-                    val root = JSONObject(resp.body?.string().orEmpty())
+                    val rawBody = UrlValidator.readBoundedBody(resp.body, PROVIDER_MAX_BODY_BYTES)
+                    val root = JSONObject(rawBody)
+                    if (root.has("error") && !root.isNull("error")) {
+                        emit(
+                            ChatStreamEvent.Failure(
+                                message = SecretRedactor.redact(extractErrorMessage(rawBody), knownSecrets),
+                                category = "PROVIDER_ERROR",
+                                httpCode = resp.code,
+                                retryable = true,
+                            ),
+                        )
+                        return@flow
+                    }
                     val firstChoice = root.optJSONArray("choices")?.optJSONObject(0)
                     val msgObj = firstChoice?.optJSONObject("message")
                     val finishReason = JsonTextExtractor.optNonNullString(firstChoice, "finish_reason").ifBlank { "stop" }
@@ -418,6 +439,17 @@ class OpenAICompatibleProvider(
                         if (data == "[DONE]") break
                         if (data.isEmpty()) continue
                         val obj = runCatching { JSONObject(data) }.getOrNull() ?: continue
+                        if (obj.has("error") && !obj.isNull("error")) {
+                            emit(
+                                ChatStreamEvent.Failure(
+                                    message = SecretRedactor.redact(extractErrorMessage(data), knownSecrets),
+                                    category = "PROVIDER_ERROR",
+                                    httpCode = resp.code,
+                                    retryable = true,
+                                ),
+                            )
+                            return@flow
+                        }
                         val firstChoice = obj.optJSONArray("choices")?.optJSONObject(0)
                         val fr = JsonTextExtractor.optNonNullString(firstChoice, "finish_reason")
                         if (fr.isNotEmpty()) finishReason = fr
@@ -484,7 +516,7 @@ class OpenAICompatibleProvider(
                 .post(payload.toString().toRequestBody(JSON_MEDIA_TYPE))
                 .build()
             client.newCall(req).execute().use { resp ->
-                val body = resp.body?.string().orEmpty()
+                val body = UrlValidator.readBoundedBody(resp.body, PROVIDER_MAX_BODY_BYTES)
                 if (!resp.isSuccessful) {
                     return@withContext if (resp.code == 404 || resp.code == 405) {
                         EmbeddingResult.Unsupported("Endpoint does not expose /embeddings (HTTP ${resp.code})")
@@ -510,7 +542,7 @@ class OpenAICompatibleProvider(
         }
     }
 
-    fun cancel(requestId: String) {
+    override fun cancel(requestId: String) {
         activeCalls[requestId]?.cancel()
     }
 }
@@ -524,6 +556,7 @@ class GeminiProvider(
     private val client: OkHttpClient = NeuronHttpClient.shared,
 ) : AIProvider {
 
+    private val activeCalls = ConcurrentHashMap<String, Call>()
     private val cleanBase = baseUrl.trim().trimEnd('/')
     private val knownSecrets = listOfNotNull(apiKey)
 
@@ -541,7 +574,7 @@ class GeminiProvider(
             val req = Request.Builder().url("$cleanBase/models").applyGeminiAuth().get().build()
             client.newCall(req).execute().use { resp ->
                 val latency = System.currentTimeMillis() - start
-                val body = resp.body?.string().orEmpty()
+                val body = UrlValidator.readBoundedBody(resp.body, PROVIDER_MAX_BODY_BYTES)
                 if (resp.isSuccessful) {
                     ConnectionResult(true, latency, "Connected to Gemini API (HTTP ${resp.code})", resp.code)
                 } else {
@@ -564,20 +597,31 @@ class GeminiProvider(
         try {
             val req = Request.Builder().url("$cleanBase/models").applyGeminiAuth().get().build()
             client.newCall(req).execute().use { resp ->
-                val body = resp.body?.string().orEmpty()
+                val body = UrlValidator.readBoundedBody(resp.body, PROVIDER_MAX_BODY_BYTES)
                 if (!resp.isSuccessful) {
                     return@withContext ModelDiscoveryResult.Failure("HTTP ${resp.code}: ${extractErrorMessage(body)}", resp.code)
                 }
-                val modelsJson = JSONObject(body).optJSONArray("models") ?: JSONArray()
+                val root = JSONObject(body)
+                if (root.has("error") && !root.isNull("error")) {
+                    return@withContext ModelDiscoveryResult.Failure(SecretRedactor.redact(extractErrorMessage(body), knownSecrets), resp.code)
+                }
+                val modelsJson = root.optJSONArray("models") ?: JSONArray()
                 val out = buildList {
                     for (i in 0 until modelsJson.length()) {
                         val obj = modelsJson.optJSONObject(i) ?: continue
                         val fullName = obj.optString("name").removePrefix("models/")
                         if (fullName.isBlank()) continue
+                        val lower = fullName.lowercase()
                         val methods = obj.optJSONArray("supportedGenerationMethods")?.let { arr ->
                             (0 until arr.length()).map { arr.getString(it) }.toSet()
                         } ?: emptySet()
-                        val supportsGen = methods.contains("generateContent")
+                        val isSpecializedMediaOnly = lower.contains("-tts") ||
+                            lower.contains("imagen") ||
+                            lower.contains("veo") ||
+                            lower.contains("lyria") ||
+                            lower.contains("embedding") ||
+                            lower == "aqa"
+                        val supportsGen = methods.contains("generateContent") && !isSpecializedMediaOnly
                         val supportsEmbed = methods.contains("embedContent")
                         add(
                             DiscoveredModel(
@@ -648,10 +692,11 @@ class GeminiProvider(
             .build()
 
         val call = client.newCall(httpReq)
+        activeCalls[request.requestId] = call
         try {
             call.execute().use { resp ->
                 if (!resp.isSuccessful) {
-                    val err = resp.body?.string().orEmpty()
+                    val err = UrlValidator.readBoundedBody(resp.body, PROVIDER_MAX_BODY_BYTES)
                     emit(ChatStreamEvent.Failure(SecretRedactor.redact("HTTP ${resp.code}: ${extractErrorMessage(err)}", knownSecrets), classifyHttpError(resp.code), resp.code, resp.code == 429 || resp.code >= 500))
                     return@flow
                 }
@@ -660,7 +705,12 @@ class GeminiProvider(
                     return@flow
                 }
                 if (!request.stream) {
-                    val root = JSONObject(body.string())
+                    val rawBody = UrlValidator.readBoundedBody(body, PROVIDER_MAX_BODY_BYTES)
+                    val root = JSONObject(rawBody)
+                    if (root.has("error") && !root.isNull("error")) {
+                        emit(ChatStreamEvent.Failure(SecretRedactor.redact(extractErrorMessage(rawBody), knownSecrets), "PROVIDER_ERROR", resp.code, true))
+                        return@flow
+                    }
                     val firstCand = root.optJSONArray("candidates")?.optJSONObject(0)
                     val finishReason = JsonTextExtractor.optNonNullString(firstCand, "finishReason").ifBlank { "stop" }
                     val parts = firstCand?.optJSONObject("content")?.optJSONArray("parts")
@@ -677,11 +727,12 @@ class GeminiProvider(
                         }
                     }
                     root.optJSONObject("usageMetadata")?.let { u ->
+                        val completionTok = (u.optInt("candidatesTokenCount") + u.optInt("thoughtsTokenCount")).takeIf { it > 0 }
                         emit(
                             ChatStreamEvent.Usage(
                                 UsageMetadata(
                                     promptTokens = u.optInt("promptTokenCount").takeIf { it > 0 },
-                                    completionTokens = u.optInt("candidatesTokenCount").takeIf { it > 0 },
+                                    completionTokens = completionTok,
                                     totalTokens = u.optInt("totalTokenCount").takeIf { it > 0 },
                                     isEstimated = false,
                                 ),
@@ -700,6 +751,10 @@ class GeminiProvider(
                         if (!raw.startsWith("data:")) continue
                         val data = raw.removePrefix("data:").trim()
                         val obj = runCatching { JSONObject(data) }.getOrNull() ?: continue
+                        if (obj.has("error") && !obj.isNull("error")) {
+                            emit(ChatStreamEvent.Failure(SecretRedactor.redact(extractErrorMessage(data), knownSecrets), "PROVIDER_ERROR", resp.code, true))
+                            return@flow
+                        }
                         val firstCand = obj.optJSONArray("candidates")?.optJSONObject(0)
                         val fr = JsonTextExtractor.optNonNullString(firstCand, "finishReason")
                         if (fr.isNotEmpty()) finishReason = fr
@@ -717,11 +772,12 @@ class GeminiProvider(
                             }
                         }
                         obj.optJSONObject("usageMetadata")?.let { u ->
+                            val completionTok = (u.optInt("candidatesTokenCount") + u.optInt("thoughtsTokenCount")).takeIf { it > 0 }
                             emit(
                                 ChatStreamEvent.Usage(
                                     UsageMetadata(
                                         promptTokens = u.optInt("promptTokenCount").takeIf { it > 0 },
-                                        completionTokens = u.optInt("candidatesTokenCount").takeIf { it > 0 },
+                                        completionTokens = completionTok,
                                         totalTokens = u.optInt("totalTokenCount").takeIf { it > 0 },
                                         isEstimated = false,
                                     ),
@@ -736,7 +792,13 @@ class GeminiProvider(
             call.cancel()
             emit(ChatStreamEvent.Cancelled)
         } catch (e: Exception) {
-            emit(ChatStreamEvent.Failure(SecretRedactor.redact(e.message ?: "Gemini request failed", knownSecrets), "NETWORK_ERROR"))
+            if (call.isCanceled()) {
+                emit(ChatStreamEvent.Cancelled)
+            } else {
+                emit(ChatStreamEvent.Failure(SecretRedactor.redact(e.message ?: "Gemini request failed", knownSecrets), "NETWORK_ERROR"))
+            }
+        } finally {
+            activeCalls.remove(request.requestId)
         }
     }.flowOn(Dispatchers.IO)
 
@@ -755,11 +817,15 @@ class GeminiProvider(
                     .post(payload.toString().toRequestBody(JSON_MEDIA_TYPE))
                     .build()
                 client.newCall(req).execute().use { resp ->
-                    val body = resp.body?.string().orEmpty()
+                    val body = UrlValidator.readBoundedBody(resp.body, PROVIDER_MAX_BODY_BYTES)
                     if (!resp.isSuccessful) {
                         return@withContext EmbeddingResult.Failure(SecretRedactor.redact("HTTP ${resp.code}: ${extractErrorMessage(body)}", knownSecrets))
                     }
-                    val vals = JSONObject(body).getJSONObject("embedding").getJSONArray("values")
+                    val root = JSONObject(body)
+                    if (root.has("error") && !root.isNull("error")) {
+                        return@withContext EmbeddingResult.Failure(SecretRedactor.redact(extractErrorMessage(body), knownSecrets))
+                    }
+                    val vals = root.getJSONObject("embedding").getJSONArray("values")
                     vectors.add(FloatArray(vals.length()) { idx -> vals.getDouble(idx).toFloat() })
                 }
             }
@@ -767,6 +833,10 @@ class GeminiProvider(
         } catch (e: Exception) {
             EmbeddingResult.Failure(SecretRedactor.redact(e.message ?: "Gemini embedding failed", knownSecrets))
         }
+    }
+
+    override fun cancel(requestId: String) {
+        activeCalls[requestId]?.cancel()
     }
 }
 
@@ -779,6 +849,7 @@ class AnthropicProvider(
     private val client: OkHttpClient = NeuronHttpClient.shared,
 ) : AIProvider {
 
+    private val activeCalls = ConcurrentHashMap<String, Call>()
     private val cleanBase = baseUrl.trim().trimEnd('/')
     private val knownSecrets = listOfNotNull(apiKey)
 
@@ -795,7 +866,7 @@ class AnthropicProvider(
             val req = Request.Builder().url("$cleanBase/models").applyAnthropicAuth().get().build()
             client.newCall(req).execute().use { resp ->
                 val latency = System.currentTimeMillis() - start
-                val body = resp.body?.string().orEmpty()
+                val body = UrlValidator.readBoundedBody(resp.body, PROVIDER_MAX_BODY_BYTES)
                 if (resp.isSuccessful) {
                     ConnectionResult(true, latency, "Connected to Anthropic (HTTP ${resp.code})", resp.code)
                 } else {
@@ -812,11 +883,15 @@ class AnthropicProvider(
         try {
             val req = Request.Builder().url("$cleanBase/models").applyAnthropicAuth().get().build()
             client.newCall(req).execute().use { resp ->
-                val body = resp.body?.string().orEmpty()
+                val body = UrlValidator.readBoundedBody(resp.body, PROVIDER_MAX_BODY_BYTES)
                 if (!resp.isSuccessful) {
                     return@withContext ModelDiscoveryResult.Failure("HTTP ${resp.code}: ${extractErrorMessage(body)}", resp.code)
                 }
-                val data = JSONObject(body).optJSONArray("data") ?: JSONArray()
+                val root = JSONObject(body)
+                if (root.has("error") && !root.isNull("error")) {
+                    return@withContext ModelDiscoveryResult.Failure(SecretRedactor.redact(extractErrorMessage(body), knownSecrets), resp.code)
+                }
+                val data = root.optJSONArray("data") ?: JSONArray()
                 val out = buildList {
                     for (i in 0 until data.length()) {
                         val obj = data.optJSONObject(i) ?: continue
@@ -849,7 +924,7 @@ class AnthropicProvider(
             emit(ChatStreamEvent.Failure("Missing Anthropic API key", "AUTH_ERROR", 401, retryable = false))
             return@flow
         }
-        val messages = JSONArray()
+        val mergedTurns = mutableListOf<Pair<String, StringBuilder>>()
         request.messages.filter { it.role != MessageRole.SYSTEM }.forEach { turn ->
             val role = if (turn.role == MessageRole.ASSISTANT) "assistant" else "user"
             val text = buildString {
@@ -860,7 +935,21 @@ class AnthropicProvider(
                     }
                 }
             }
-            messages.put(JSONObject().put("role", role).put("content", text))
+            if (mergedTurns.isNotEmpty() && mergedTurns.last().first == role) {
+                if (text.isNotEmpty()) {
+                    if (mergedTurns.last().second.isNotEmpty()) mergedTurns.last().second.append("\n\n")
+                    mergedTurns.last().second.append(text)
+                }
+            } else {
+                mergedTurns.add(role to StringBuilder(text))
+            }
+        }
+        if (mergedTurns.firstOrNull()?.first == "assistant") {
+            mergedTurns.add(0, "user" to StringBuilder("Continue."))
+        }
+        val messages = JSONArray()
+        mergedTurns.forEach { (role, sb) ->
+            messages.put(JSONObject().put("role", role).put("content", sb.toString()))
         }
         val payload = JSONObject().apply {
             put("model", request.modelId)
@@ -876,10 +965,11 @@ class AnthropicProvider(
             .post(payload.toString().toRequestBody(JSON_MEDIA_TYPE))
             .build()
         val call = client.newCall(httpReq)
+        activeCalls[request.requestId] = call
         try {
             call.execute().use { resp ->
                 if (!resp.isSuccessful) {
-                    val err = resp.body?.string().orEmpty()
+                    val err = UrlValidator.readBoundedBody(resp.body, PROVIDER_MAX_BODY_BYTES)
                     emit(ChatStreamEvent.Failure(SecretRedactor.redact("HTTP ${resp.code}: ${extractErrorMessage(err)}", knownSecrets), classifyHttpError(resp.code), resp.code, resp.code == 429 || resp.code >= 500))
                     return@flow
                 }
@@ -889,7 +979,12 @@ class AnthropicProvider(
                 }
                 val contentType = resp.header("Content-Type").orEmpty().lowercase()
                 if (!request.stream || (contentType.contains("application/json") && !contentType.contains("event-stream"))) {
-                    val root = JSONObject(body.string())
+                    val rawBody = UrlValidator.readBoundedBody(body, PROVIDER_MAX_BODY_BYTES)
+                    val root = JSONObject(rawBody)
+                    if (root.optString("type") == "error" || (root.has("error") && !root.isNull("error"))) {
+                        emit(ChatStreamEvent.Failure(SecretRedactor.redact(extractErrorMessage(rawBody), knownSecrets), "PROVIDER_ERROR", resp.code, true))
+                        return@flow
+                    }
                     val finishReason = JsonTextExtractor.optNonNullString(root, "stop_reason").ifBlank { "stop" }
                     val blocks = root.optJSONArray("content")
                     if (blocks != null) {
@@ -936,6 +1031,10 @@ class AnthropicProvider(
                         val data = raw.removePrefix("data:").trim()
                         val obj = runCatching { JSONObject(data) }.getOrNull() ?: continue
                         when (obj.optString("type")) {
+                            "error" -> {
+                                emit(ChatStreamEvent.Failure(SecretRedactor.redact(extractErrorMessage(data), knownSecrets), "PROVIDER_ERROR", resp.code, true))
+                                return@flow
+                            }
                             "content_block_delta" -> {
                                 val deltaObj = obj.optJSONObject("delta")
                                 val deltaType = JsonTextExtractor.optNonNullString(deltaObj, "type")
@@ -976,12 +1075,22 @@ class AnthropicProvider(
             call.cancel()
             emit(ChatStreamEvent.Cancelled)
         } catch (e: Exception) {
-            emit(ChatStreamEvent.Failure(SecretRedactor.redact(e.message ?: "Anthropic request failed", knownSecrets), "NETWORK_ERROR"))
+            if (call.isCanceled()) {
+                emit(ChatStreamEvent.Cancelled)
+            } else {
+                emit(ChatStreamEvent.Failure(SecretRedactor.redact(e.message ?: "Anthropic request failed", knownSecrets), "NETWORK_ERROR"))
+            }
+        } finally {
+            activeCalls.remove(request.requestId)
         }
     }.flowOn(Dispatchers.IO)
 
     override suspend fun generateEmbedding(input: List<String>, modelId: String?): EmbeddingResult {
         return EmbeddingResult.Unsupported("Anthropic does not provide a native embeddings endpoint. Configure an OpenAI, Gemini, or local embedding index instead.")
+    }
+
+    override fun cancel(requestId: String) {
+        activeCalls[requestId]?.cancel()
     }
 }
 
@@ -1000,6 +1109,29 @@ object ProviderFactory {
         -> OpenAICompatibleProvider(baseUrl = baseUrl, apiKey = apiKey, client = client)
         ProviderType.LOCAL_LLAMA_CPP -> error("Use LocalLlamaRuntime for LOCAL_LLAMA_CPP models")
     }
+}
+
+private fun isOpenAiChatEndpointCompatible(obj: JSONObject): Boolean {
+    val singleEndpoint = obj.optString("endpoint").trim()
+    if (singleEndpoint.isNotEmpty()) {
+        val lower = singleEndpoint.lowercase()
+        if (!lower.contains("chat/completions") && lower != "chat") {
+            return false
+        }
+    }
+    val supported = obj.optJSONArray("supported_endpoints") ?: obj.optJSONArray("endpoints")
+    if (supported != null && supported.length() > 0) {
+        var hasChat = false
+        for (i in 0 until supported.length()) {
+            val ep = supported.optString(i).lowercase()
+            if (ep.contains("chat/completions") || ep == "chat") {
+                hasChat = true
+                break
+            }
+        }
+        if (!hasChat) return false
+    }
+    return true
 }
 
 private fun extractErrorMessage(raw: String): String {

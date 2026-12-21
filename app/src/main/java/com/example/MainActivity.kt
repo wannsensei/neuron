@@ -31,9 +31,12 @@ import com.example.ui.screens.*
 import com.example.ui.theme.NeuronTheme
 
 class MainActivity : ComponentActivity() {
+    private val latestIntentFlow = kotlinx.coroutines.flow.MutableStateFlow<Intent?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        latestIntentFlow.value = intent
         val app = application as NeuronApplication
 
         setContent {
@@ -42,19 +45,14 @@ class MainActivity : ComponentActivity() {
             val onboardingCompleted by viewModel.onboardingCompleted.collectAsStateWithLifecycle()
             val appLanguage by viewModel.appLanguage.collectAsStateWithLifecycle()
             val policy by viewModel.routingPolicy.collectAsStateWithLifecycle()
+            val activeIntent by latestIntentFlow.collectAsStateWithLifecycle()
             val baseContext = LocalContext.current
             val localizedContext = remember(baseContext, appLanguage) {
                 appLanguage.wrapContext(baseContext)
             }
 
-            LaunchedEffect(intent) {
-                if (intent?.action == Intent.ACTION_SEND && intent.type == "text/plain") {
-                    intent.getStringExtra(Intent.EXTRA_TEXT)?.let { viewModel.handleIncomingSharedText(it) }
-                } else if (intent?.action == "com.aistudio.neuron.ACTION_NEW_CHAT") {
-                    viewModel.createConversation()
-                } else if (intent?.action == "com.aistudio.neuron.ACTION_OPEN_KNOWLEDGE") {
-                    viewModel.selectTab(MainTab.KNOWLEDGE)
-                }
+            LaunchedEffect(activeIntent) {
+                dispatchIncomingIntent(activeIntent, baseContext, viewModel)
             }
 
             CompositionLocalProvider(
@@ -82,6 +80,43 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        latestIntentFlow.value = intent
+    }
+}
+
+@Suppress("DEPRECATION")
+internal fun dispatchIncomingIntent(
+    intent: Intent?,
+    context: android.content.Context,
+    viewModel: NeuronViewModel,
+) {
+    val action = intent?.action ?: return
+    when (action) {
+        Intent.ACTION_SEND -> {
+            val mime = intent.type.orEmpty().lowercase()
+            val sharedText = intent.getStringExtra(Intent.EXTRA_TEXT)
+            val sharedStream = intent.getParcelableExtra<android.net.Uri>(Intent.EXTRA_STREAM)
+            when {
+                mime.startsWith("text/") && !sharedText.isNullOrBlank() -> {
+                    viewModel.handleIncomingSharedText(sharedText)
+                }
+                (mime.startsWith("text/") || mime == "application/pdf") && sharedStream != null -> {
+                    viewModel.selectTab(MainTab.CHAT)
+                    viewModel.attachFileFromUri(context, sharedStream)
+                }
+                !sharedText.isNullOrBlank() -> {
+                    viewModel.handleIncomingSharedText(sharedText)
+                }
+            }
+        }
+        "com.aistudio.neuron.ACTION_NEW_CHAT" -> viewModel.createConversation()
+        "com.aistudio.neuron.ACTION_OPEN_KNOWLEDGE" -> viewModel.selectTab(MainTab.KNOWLEDGE)
+        com.example.background.AppUpdateNotifier.ACTION_SHOW_UPDATE -> viewModel.forceShowRemoteUpdatePopup()
     }
 }
 
@@ -228,6 +263,7 @@ private fun NeuronWorkspaceScaffold(viewModel: NeuronViewModel) {
             downloadState = apkDownloadState,
             needsInstallPermission = needsInstallPerm,
             onDismiss = { viewModel.dismissAutoUpdatePopup() },
+            onDontShowToday = { viewModel.suppressAutoUpdatePopupToday() },
             onBackup = { viewModel.exportBackup(password = null) },
             onOpenRelease = { url -> AppVersionMetadata.openReleasePage(context, url) },
             onDownloadApk = { release -> viewModel.downloadAndPrepareUpdate(release) },

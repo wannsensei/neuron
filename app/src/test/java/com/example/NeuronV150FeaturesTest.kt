@@ -91,40 +91,63 @@ class NeuronV150FeaturesTest {
     }
 
     @Test
-    fun updateThrottle_enforcesSevenDayWindowAndLocalOnlyPrivacy() {
-        val now = 10_000_000_000L
-        val sixDaysAgo = now - (6L * 24L * 60L * 60L * 1000L)
-        val eightDaysAgo = now - (8L * 24L * 60L * 60L * 1000L)
+    fun updateThrottle_enforcesDailyMuteAndLocalOnlyPrivacy() {
+        val today = "2026-12-21"
+        val tomorrow = "2026-12-22"
 
-        assertTrue(UpdateThrottleTracker.shouldRunAutoCheck("STANDARD", null, now))
-        assertFalse(UpdateThrottleTracker.shouldRunAutoCheck("STANDARD", sixDaysAgo, now))
-        assertTrue(UpdateThrottleTracker.shouldRunAutoCheck("STANDARD", eightDaysAgo, now))
-        assertFalse(UpdateThrottleTracker.shouldRunAutoCheck("LOCAL_ONLY", null, now))
+        assertTrue(UpdateThrottleTracker.shouldRunAutoCheck("STANDARD"))
+        assertTrue(UpdateThrottleTracker.shouldRunAutoCheck("CUSTOM"))
+        assertFalse(UpdateThrottleTracker.shouldRunAutoCheck("LOCAL_ONLY"))
 
-        assertFalse(
-            UpdateThrottleTracker.shouldShowChangelogPopup(
-                lastPopupAtMs = sixDaysAgo,
-                hasNewRemoteRelease = true,
-                justUpgradedLocally = false,
-                nowMs = now,
-            ),
-        )
+        // Without "Don't show me today", popup re-appears on launch whenever a remote release exists
         assertTrue(
-            UpdateThrottleTracker.shouldShowChangelogPopup(
-                lastPopupAtMs = eightDaysAgo,
+            UpdateThrottleTracker.shouldShowDailyUpdatePopup(
+                suppressedDate = null,
+                todayDate = today,
                 hasNewRemoteRelease = true,
                 justUpgradedLocally = false,
-                nowMs = now,
             ),
         )
+        // Suppressed on the same calendar day
         assertFalse(
-            UpdateThrottleTracker.shouldShowChangelogPopup(
-                lastPopupAtMs = null,
+            UpdateThrottleTracker.shouldShowDailyUpdatePopup(
+                suppressedDate = today,
+                todayDate = today,
+                hasNewRemoteRelease = true,
+                justUpgradedLocally = false,
+            ),
+        )
+        // Re-appears automatically on the next day
+        assertTrue(
+            UpdateThrottleTracker.shouldShowDailyUpdatePopup(
+                suppressedDate = today,
+                todayDate = tomorrow,
+                hasNewRemoteRelease = true,
+                justUpgradedLocally = false,
+            ),
+        )
+        // When no remote release or local upgrade exists, popup stays hidden
+        assertFalse(
+            UpdateThrottleTracker.shouldShowDailyUpdatePopup(
+                suppressedDate = null,
+                todayDate = today,
                 hasNewRemoteRelease = false,
                 justUpgradedLocally = false,
-                nowMs = now,
             ),
         )
+        // Local upgrade popup shows when not suppressed for today
+        assertTrue(
+            UpdateThrottleTracker.shouldShowDailyUpdatePopup(
+                suppressedDate = null,
+                todayDate = today,
+                hasNewRemoteRelease = false,
+                justUpgradedLocally = true,
+            ),
+        )
+        // Notification sent once per remote tag (param order: lastNotifiedTag, candidateTag)
+        assertTrue(UpdateThrottleTracker.shouldSendUpdateNotification(null, "v1.7.2"))
+        assertFalse(UpdateThrottleTracker.shouldSendUpdateNotification("v1.7.2", "v1.7.2"))
+        assertTrue(UpdateThrottleTracker.shouldSendUpdateNotification("v1.7.2", "v1.7.3"))
     }
 
     @Test

@@ -9,6 +9,7 @@ import com.example.core.database.ToolWorkflowDao
 import com.example.core.security.SecretRedactor
 import com.example.core.security.UrlValidator
 import com.example.integrations.providers.NeuronHttpClient
+import com.example.integrations.rust.NeuronRustBridge
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
@@ -164,7 +165,17 @@ class ToolExecutor(
 
 /** Safe recursive-descent arithmetic parser — zero scripting engine / eval injection risk. */
 object SafeArithmeticParser {
-    fun evaluate(expression: String): Double {
+    const val MAX_EXPRESSION_LENGTH = 512
+    const val MAX_RECURSION_DEPTH = 48
+
+    fun evaluate(expression: String): Double =
+        NeuronRustBridge.evaluateArithmetic(expression, ::evaluateKotlin)
+
+    internal fun evaluateKotlin(expression: String): Double {
+        require(expression.isNotBlank()) { "Expression cannot be blank" }
+        require(expression.length <= MAX_EXPRESSION_LENGTH) {
+            "Expression exceeds $MAX_EXPRESSION_LENGTH character limit"
+        }
         var pos = -1
         var ch = 0
 
@@ -182,24 +193,25 @@ object SafeArithmeticParser {
         }
 
         val parser = object {
-            fun expr(): Double {
-                var x = term()
+            fun expr(depth: Int): Double {
+                require(depth <= MAX_RECURSION_DEPTH) { "Expression nesting exceeds $MAX_RECURSION_DEPTH levels" }
+                var x = term(depth)
                 while (true) {
                     x = when {
-                        eat('+'.code) -> x + term()
-                        eat('-'.code) -> x - term()
+                        eat('+'.code) -> x + term(depth)
+                        eat('-'.code) -> x - term(depth)
                         else -> return x
                     }
                 }
             }
 
-            fun term(): Double {
-                var x = factor()
+            fun term(depth: Int): Double {
+                var x = factor(depth)
                 while (true) {
                     x = when {
-                        eat('*'.code) -> x * factor()
+                        eat('*'.code) -> x * factor(depth)
                         eat('/'.code) -> {
-                            val d = factor()
+                            val d = factor(depth)
                             require(d != 0.0) { "Division by zero" }
                             x / d
                         }
@@ -208,19 +220,26 @@ object SafeArithmeticParser {
                 }
             }
 
-            fun factor(): Double {
-                if (eat('+'.code)) return factor()
-                if (eat('-'.code)) return -factor()
+            fun factor(depth: Int): Double {
+                require(depth <= MAX_RECURSION_DEPTH) { "Expression nesting exceeds $MAX_RECURSION_DEPTH levels" }
+                if (eat('+'.code)) return factor(depth + 1)
+                if (eat('-'.code)) return -factor(depth + 1)
                 val startPos = pos
                 val x: Double
                 when {
                     eat('('.code) -> {
-                        x = expr()
+                        x = expr(depth + 1)
                         require(eat(')'.code)) { "Missing closing parenthesis" }
                     }
                     (ch in '0'.code..'9'.code) || ch == '.'.code -> {
-                        while ((ch in '0'.code..'9'.code) || ch == '.'.code) nextChar()
-                        x = expression.substring(startPos, pos).toDouble()
+                        var dotCount = 0
+                        while ((ch in '0'.code..'9'.code) || ch == '.'.code) {
+                            if (ch == '.'.code) dotCount++
+                            require(dotCount <= 1) { "Invalid numeric literal" }
+                            nextChar()
+                        }
+                        val token = expression.substring(startPos, pos)
+                        x = token.toDoubleOrNull() ?: throw IllegalArgumentException("Invalid number: $token")
                     }
                     else -> throw IllegalArgumentException("Unexpected character: ${ch.toChar()}")
                 }
@@ -228,9 +247,10 @@ object SafeArithmeticParser {
             }
         }
         nextChar()
-        val res = parser.expr()
+        val res = parser.expr(0)
         while (ch == ' '.code) nextChar()
         require(pos >= expression.length) { "Unexpected trailing characters" }
+        require(res.isFinite()) { "Arithmetic overflow" }
         return res
     }
 }

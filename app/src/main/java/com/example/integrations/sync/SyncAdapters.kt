@@ -6,7 +6,7 @@ import com.example.core.domain.SyncItem
 import com.example.core.domain.SyncProvider
 import com.example.core.domain.SyncResult
 import com.example.core.security.SecretRedactor
-import com.example.integrations.providers.NeuronHttpClient
+import com.example.core.security.UrlValidator
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.Credentials
@@ -16,19 +16,81 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
+import java.net.URI
+import java.net.URLEncoder
 import java.security.MessageDigest
+import java.util.concurrent.TimeUnit
+
+internal object SyncSafetyHelper {
+    const val MAX_MANIFEST_BYTES = 4L * 1024L * 1024L
+    const val MAX_ITEM_BYTES = 16L * 1024L * 1024L
+
+    private val localDevClient: OkHttpClient by lazy {
+        OkHttpClient.Builder()
+            .followRedirects(false)
+            .followSslRedirects(false)
+            .connectTimeout(10, TimeUnit.SECONDS)
+            .readTimeout(20, TimeUnit.SECONDS)
+            .writeTimeout(20, TimeUnit.SECONDS)
+            .callTimeout(30, TimeUnit.SECONDS)
+            .build()
+    }
+
+    private val publicHardenedClient: OkHttpClient by lazy {
+        UrlValidator.hardenedPublicHttpClient(
+            connectTimeoutSec = 10L,
+            readTimeoutSec = 25L,
+            writeTimeoutSec = 25L,
+            callTimeoutSec = 35L,
+            enforcePublicDns = true,
+        )
+    }
+
+    fun isLocalHostUrl(rawUrl: String): Boolean {
+        val host = runCatching { URI(rawUrl.trim()).host?.lowercase()?.trim('[', ']') }.getOrNull() ?: return false
+        return host == "localhost" || host == "127.0.0.1" || host == "::1" || host.startsWith("10.0.2.")
+    }
+
+    fun validateBaseUrl(rawUrl: String): Result<String> {
+        val clean = rawUrl.trim().trimEnd('/')
+        if (isLocalHostUrl(clean)) {
+            return UrlValidator.validateEndpoint(clean, allowHttpLocalhost = true)
+        }
+        return UrlValidator.validatePublicHttpsEndpoint(clean)
+    }
+
+    fun selectClient(baseUrl: String, overrideClient: OkHttpClient?): OkHttpClient {
+        if (overrideClient != null) return overrideClient
+        return if (isLocalHostUrl(baseUrl)) localDevClient else publicHardenedClient
+    }
+
+    fun sanitizePathSegment(raw: String, label: String = "itemId"): String {
+        val trimmed = raw.trim()
+        require(trimmed.isNotEmpty()) { "$label cannot be blank." }
+        require(!trimmed.contains('\u0000')) { "Invalid null byte in $label." }
+        require(
+            !trimmed.contains('/') &&
+                !trimmed.contains('\\') &&
+                !trimmed.contains("..") &&
+                !trimmed.contains('?') &&
+                !trimmed.contains('#'),
+        ) { "Unsafe path characters in $label." }
+        return URLEncoder.encode(trimmed, "UTF-8").replace("+", "%20")
+    }
+}
 
 /**
- * WebDAV sync adapter using standard PROPFIND/PUT/GET over HTTPS.
+ * WebDAV sync adapter using standard PROPFIND/PUT/GET with SSRF, redirect, traversal, and size guards.
  */
 class WebDavSyncProvider(
     private val endpointUrl: String,
     private val username: String,
     private val password: String?,
-    private val client: OkHttpClient = NeuronHttpClient.shared,
+    overrideClient: OkHttpClient? = null,
 ) : SyncProvider {
 
     private val base = endpointUrl.trim().trimEnd('/')
+    private val client: OkHttpClient = SyncSafetyHelper.selectClient(base, overrideClient)
     private val authHeader = if (!password.isNullOrBlank()) Credentials.basic(username, password) else null
     private val secrets = listOfNotNull(password)
 
@@ -39,13 +101,17 @@ class WebDavSyncProvider(
 
     override suspend fun connect(): SyncConnectionResult = withContext(Dispatchers.IO) {
         try {
+            val validatedBase = SyncSafetyHelper.validateBaseUrl(base).getOrThrow()
             val req = Request.Builder()
-                .url(base)
+                .url(validatedBase)
                 .auth()
                 .method("PROPFIND", null)
                 .header("Depth", "0")
                 .build()
             client.newCall(req).execute().use { resp ->
+                if (resp.isRedirect || resp.code in 300..399) {
+                    return@withContext SyncConnectionResult.Failure("WebDAV redirect (${resp.code}) blocked by security policy")
+                }
                 if (resp.isSuccessful || resp.code == 207) {
                     SyncConnectionResult.Connected("WebDAV endpoint reachable (HTTP ${resp.code})")
                 } else {
@@ -59,14 +125,20 @@ class WebDavSyncProvider(
 
     override suspend fun upload(item: SyncItem): SyncResult = withContext(Dispatchers.IO) {
         try {
+            val validatedBase = SyncSafetyHelper.validateBaseUrl(base).getOrThrow()
+            val safeType = SyncSafetyHelper.sanitizePathSegment(item.type, "type")
+            val safeId = SyncSafetyHelper.sanitizePathSegment(item.id, "id")
             val req = Request.Builder()
-                .url("$base/${item.type}_${item.id}.json")
+                .url("$validatedBase/${safeType}_${safeId}.json")
                 .auth()
                 .put(item.payloadBytes.toRequestBody("application/octet-stream".toMediaType()))
                 .header("X-Neuron-Version", item.version.toString())
                 .header("X-Neuron-Hash", item.contentHash)
                 .build()
             client.newCall(req).execute().use { resp ->
+                if (resp.isRedirect || resp.code in 300..399) {
+                    return@withContext SyncResult.Failure("HTTP redirect (${resp.code}) blocked by security policy", retryable = false)
+                }
                 if (resp.isSuccessful) {
                     SyncResult.Success(remoteVersion = item.version.toString())
                 } else {
@@ -80,10 +152,13 @@ class WebDavSyncProvider(
 
     override suspend fun download(itemId: String): SyncItem? = withContext(Dispatchers.IO) {
         runCatching {
-            val req = Request.Builder().url("$base/$itemId").auth().get().build()
+            val validatedBase = SyncSafetyHelper.validateBaseUrl(base).getOrThrow()
+            val safeItem = SyncSafetyHelper.sanitizePathSegment(itemId, "itemId")
+            val req = Request.Builder().url("$validatedBase/$safeItem").auth().get().build()
             client.newCall(req).execute().use { resp ->
+                if (resp.isRedirect || resp.code in 300..399) return@use null
                 if (!resp.isSuccessful) return@use null
-                val bytes = resp.body?.bytes() ?: return@use null
+                val bytes = UrlValidator.readBoundedBytes(resp.body, SyncSafetyHelper.MAX_ITEM_BYTES)
                 val hash = sha256Hex(bytes)
                 SyncItem(
                     id = itemId,
@@ -99,16 +174,20 @@ class WebDavSyncProvider(
 
     override suspend fun getChanges(cursor: String?): SyncChanges = withContext(Dispatchers.IO) {
         try {
+            val validatedBase = SyncSafetyHelper.validateBaseUrl(base).getOrThrow()
             val req = Request.Builder()
-                .url("$base/manifest.json")
+                .url("$validatedBase/manifest.json")
                 .auth()
                 .get()
                 .build()
             client.newCall(req).execute().use { resp ->
+                if (resp.isRedirect || resp.code in 300..399) {
+                    return@withContext SyncChanges(emptyList(), error = "Manifest redirect (${resp.code}) blocked by security policy")
+                }
                 if (!resp.isSuccessful) {
                     return@withContext SyncChanges(emptyList(), error = "Manifest fetch returned HTTP ${resp.code}")
                 }
-                val body = resp.body?.string().orEmpty()
+                val body = UrlValidator.readBoundedBody(resp.body, SyncSafetyHelper.MAX_MANIFEST_BYTES)
                 val arr = JSONObject(body).optJSONArray("items") ?: JSONArray()
                 val list = buildList {
                     for (i in 0 until arr.length()) {
@@ -143,10 +222,11 @@ class WebDavSyncProvider(
 class SelfHostedSyncProvider(
     private val endpointUrl: String,
     private val bearerToken: String?,
-    private val client: OkHttpClient = NeuronHttpClient.shared,
+    overrideClient: OkHttpClient? = null,
 ) : SyncProvider {
 
     private val base = endpointUrl.trim().trimEnd('/')
+    private val client: OkHttpClient = SyncSafetyHelper.selectClient(base, overrideClient)
     private val secrets = listOfNotNull(bearerToken)
 
     private fun Request.Builder.auth(): Request.Builder {
@@ -156,8 +236,12 @@ class SelfHostedSyncProvider(
 
     override suspend fun connect(): SyncConnectionResult = withContext(Dispatchers.IO) {
         try {
-            val req = Request.Builder().url("$base/v1/health").auth().get().build()
+            val validatedBase = SyncSafetyHelper.validateBaseUrl(base).getOrThrow()
+            val req = Request.Builder().url("$validatedBase/v1/health").auth().get().build()
             client.newCall(req).execute().use { resp ->
+                if (resp.isRedirect || resp.code in 300..399) {
+                    return@withContext SyncConnectionResult.Failure("Redirect (${resp.code}) blocked by security policy")
+                }
                 if (resp.isSuccessful) {
                     SyncConnectionResult.Connected("Self-hosted server healthy (HTTP ${resp.code})")
                 } else {
@@ -171,6 +255,7 @@ class SelfHostedSyncProvider(
 
     override suspend fun upload(item: SyncItem): SyncResult = withContext(Dispatchers.IO) {
         try {
+            val validatedBase = SyncSafetyHelper.validateBaseUrl(base).getOrThrow()
             val payload = JSONObject()
                 .put("id", item.id)
                 .put("type", item.type)
@@ -180,15 +265,17 @@ class SelfHostedSyncProvider(
                 .put("encrypted", item.encrypted)
                 .put("payload", String(item.payloadBytes, Charsets.UTF_8))
             val req = Request.Builder()
-                .url("$base/v1/sync/push")
+                .url("$validatedBase/v1/sync/push")
                 .auth()
                 .post(payload.toString().toRequestBody("application/json; charset=utf-8".toMediaType()))
                 .build()
             client.newCall(req).execute().use { resp ->
                 when {
+                    resp.isRedirect || resp.code in 300..399 ->
+                        SyncResult.Failure("Redirect (${resp.code}) blocked by security policy", retryable = false)
                     resp.isSuccessful -> SyncResult.Success(remoteVersion = item.version.toString())
                     resp.code == 409 -> {
-                        val body = resp.body?.string().orEmpty()
+                        val body = UrlValidator.readBoundedBody(resp.body, SyncSafetyHelper.MAX_MANIFEST_BYTES)
                         val remoteBytes = body.toByteArray(Charsets.UTF_8)
                         SyncResult.Conflict(item.copy(version = item.version + 1, payloadBytes = remoteBytes, contentHash = sha256Hex(remoteBytes)))
                     }
@@ -202,10 +289,14 @@ class SelfHostedSyncProvider(
 
     override suspend fun download(itemId: String): SyncItem? = withContext(Dispatchers.IO) {
         runCatching {
-            val req = Request.Builder().url("$base/v1/sync/items/$itemId").auth().get().build()
+            val validatedBase = SyncSafetyHelper.validateBaseUrl(base).getOrThrow()
+            val safeId = SyncSafetyHelper.sanitizePathSegment(itemId, "itemId")
+            val req = Request.Builder().url("$validatedBase/v1/sync/items/$safeId").auth().get().build()
             client.newCall(req).execute().use { resp ->
+                if (resp.isRedirect || resp.code in 300..399) return@use null
                 if (!resp.isSuccessful) return@use null
-                val obj = JSONObject(resp.body?.string().orEmpty())
+                val body = UrlValidator.readBoundedBody(resp.body, SyncSafetyHelper.MAX_ITEM_BYTES)
+                val obj = JSONObject(body)
                 val bytes = obj.optString("payload").toByteArray(Charsets.UTF_8)
                 SyncItem(
                     id = obj.getString("id"),
@@ -222,12 +313,16 @@ class SelfHostedSyncProvider(
 
     override suspend fun getChanges(cursor: String?): SyncChanges = withContext(Dispatchers.IO) {
         try {
-            val url = if (cursor.isNullOrBlank()) "$base/v1/sync/changes"
-            else "$base/v1/sync/changes?cursor=${java.net.URLEncoder.encode(cursor, "UTF-8")}"
+            val validatedBase = SyncSafetyHelper.validateBaseUrl(base).getOrThrow()
+            val url = if (cursor.isNullOrBlank()) "$validatedBase/v1/sync/changes"
+            else "$validatedBase/v1/sync/changes?cursor=${URLEncoder.encode(cursor, "UTF-8")}"
             val req = Request.Builder().url(url).auth().get().build()
             client.newCall(req).execute().use { resp ->
+                if (resp.isRedirect || resp.code in 300..399) {
+                    return@withContext SyncChanges(emptyList(), error = "Redirect (${resp.code}) blocked by security policy")
+                }
                 if (!resp.isSuccessful) return@withContext SyncChanges(emptyList(), error = "HTTP ${resp.code}")
-                val obj = JSONObject(resp.body?.string().orEmpty())
+                val obj = JSONObject(UrlValidator.readBoundedBody(resp.body, SyncSafetyHelper.MAX_MANIFEST_BYTES))
                 val arr = obj.optJSONArray("items") ?: JSONArray()
                 val items = buildList {
                     for (i in 0 until arr.length()) {
@@ -263,19 +358,26 @@ class S3CompatibleSyncProvider(
     private val endpointUrl: String,
     private val bucket: String,
     private val accessToken: String?,
-    private val client: OkHttpClient = NeuronHttpClient.shared,
+    overrideClient: OkHttpClient? = null,
 ) : SyncProvider {
     private val base = endpointUrl.trim().trimEnd('/')
+    private val client: OkHttpClient = SyncSafetyHelper.selectClient(base, overrideClient)
+    private val secrets = listOfNotNull(accessToken)
 
     override suspend fun connect(): SyncConnectionResult = withContext(Dispatchers.IO) {
         if (bucket.isBlank()) return@withContext SyncConnectionResult.Failure("Bucket name is required")
         try {
+            val validatedBase = SyncSafetyHelper.validateBaseUrl(base).getOrThrow()
+            val safeBucket = SyncSafetyHelper.sanitizePathSegment(bucket, "bucket")
             val req = Request.Builder()
-                .url("$base/$bucket")
+                .url("$validatedBase/$safeBucket")
                 .apply { if (!accessToken.isNullOrBlank()) header("Authorization", "Bearer $accessToken") }
                 .head()
                 .build()
             client.newCall(req).execute().use { resp ->
+                if (resp.isRedirect || resp.code in 300..399) {
+                    return@withContext SyncConnectionResult.Failure("Redirect (${resp.code}) blocked by security policy")
+                }
                 if (resp.isSuccessful) {
                     SyncConnectionResult.Connected("S3-compatible bucket reachable (HTTP ${resp.code})")
                 } else {
@@ -283,23 +385,30 @@ class S3CompatibleSyncProvider(
                 }
             }
         } catch (e: Exception) {
-            SyncConnectionResult.Failure(SecretRedactor.redact(e.message ?: "S3 connection failed", listOfNotNull(accessToken)))
+            SyncConnectionResult.Failure(SecretRedactor.redact(e.message ?: "S3 connection failed", secrets))
         }
     }
 
     override suspend fun upload(item: SyncItem): SyncResult = withContext(Dispatchers.IO) {
         try {
+            val validatedBase = SyncSafetyHelper.validateBaseUrl(base).getOrThrow()
+            val safeBucket = SyncSafetyHelper.sanitizePathSegment(bucket, "bucket")
+            val safeType = SyncSafetyHelper.sanitizePathSegment(item.type, "type")
+            val safeId = SyncSafetyHelper.sanitizePathSegment(item.id, "id")
             val req = Request.Builder()
-                .url("$base/$bucket/neuron/${item.type}_${item.id}.bin")
+                .url("$validatedBase/$safeBucket/neuron/${safeType}_${safeId}.bin")
                 .apply { if (!accessToken.isNullOrBlank()) header("Authorization", "Bearer $accessToken") }
                 .put(item.payloadBytes.toRequestBody("application/octet-stream".toMediaType()))
                 .build()
             client.newCall(req).execute().use { resp ->
+                if (resp.isRedirect || resp.code in 300..399) {
+                    return@withContext SyncResult.Failure("Redirect (${resp.code}) blocked by security policy", retryable = false)
+                }
                 if (resp.isSuccessful) SyncResult.Success(remoteVersion = item.version.toString())
                 else SyncResult.Failure("S3 upload failed (HTTP ${resp.code})")
             }
         } catch (e: Exception) {
-            SyncResult.Failure(SecretRedactor.redact(e.message ?: "S3 upload failed", listOfNotNull(accessToken)))
+            SyncResult.Failure(SecretRedactor.redact(e.message ?: "S3 upload failed", secrets))
         }
     }
 

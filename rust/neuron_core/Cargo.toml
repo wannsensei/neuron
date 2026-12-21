@@ -1,0 +1,18 @@
+[package]
+name = "neuron_core"
+version = "0.1.0"
+edition = "2021"
+description = "Memory-safe native compute core for NEURON Android (RAG similarity, chunking, secret redaction, XML clean, arithmetic parser)"
+
+[lib]
+name = "neuron_core"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+jni = "0.21"
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+strip = "symbols"

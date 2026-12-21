@@ -148,8 +148,11 @@
     <string name="tour_start">Got It, Start Using</string>
     <string name="setup_checklist_title">Quick Setup (Optional)</string>
     <string name="popup_changelog_title">NEURON v%1$s · What\'s New</string>
-    <string name="popup_update_weekly_note">Shown at most once every 7 days.</string>
+    <string name="popup_update_weekly_note">Checked automatically on launch &amp; background until muted today.</string>
+    <string name="popup_dont_show_today">Don\'t show me today</string>
     <string name="popup_close">Close</string>
+    <string name="notif_channel_updates_name">App Updates</string>
+    <string name="notif_channel_updates_desc">Notifies when a new NEURON version is released on GitHub.</string>
 
     <!-- v0.3 Enhancements -->
     <string name="prompt_library_subtitle">Reusable templates triggered via / commands in chat</string>

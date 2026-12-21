@@ -379,6 +379,7 @@ fun AutoUpdateChangelogDialog(
     downloadState: ApkDownloadState,
     needsInstallPermission: Boolean,
     onDismiss: () -> Unit,
+    onDontShowToday: () -> Unit,
     onBackup: () -> Unit,
     onOpenRelease: (String) -> Unit,
     onDownloadApk: (GitHubReleaseInfo) -> Unit,
@@ -435,6 +436,17 @@ fun AutoUpdateChangelogDialog(
                         },
                     )
                 }
+                OutlinedButton(
+                    onClick = {
+                        onBackup()
+                        onDismiss()
+                    },
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("popup_quick_backup_button"),
+                ) {
+                    Icon(Icons.Rounded.Backup, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(stringResource(R.string.update_quick_backup))
+                }
             }
         },
         confirmButton = {
@@ -468,13 +480,11 @@ fun AutoUpdateChangelogDialog(
         dismissButton = {
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 TextButton(
-                    onClick = {
-                        onBackup()
-                        onDismiss()
-                    },
-                    modifier = Modifier.heightIn(min = 48.dp),
+                    onClick = onDontShowToday,
+                    enabled = downloadState !is ApkDownloadState.Downloading && downloadState !is ApkDownloadState.Verifying,
+                    modifier = Modifier.heightIn(min = 48.dp).testTag("popup_dont_show_today_button"),
                 ) {
-                    Text(stringResource(R.string.update_quick_backup))
+                    Text(stringResource(R.string.popup_dont_show_today))
                 }
                 if (popup.isRemoteUpdate && !hasDirectApk) {
                     TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = 48.dp)) {

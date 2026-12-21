@@ -1,6 +1,7 @@
 package com.example
 
 import android.app.Application
+import com.example.background.NeuronWorkScheduler
 import com.example.core.database.NeuronDatabase
 import com.example.core.di.AppContainer
 import kotlinx.coroutines.CoroutineScope
@@ -17,6 +18,7 @@ class NeuronApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         container = AppContainer(this)
+        runCatching { NeuronWorkScheduler.schedulePeriodicUpdateCheck(this) }
         appScope.launch {
             NeuronDatabase.ensureDefaultsSeeded(container.database)
         }

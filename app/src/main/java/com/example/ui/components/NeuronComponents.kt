@@ -576,8 +576,8 @@ private fun EditorialCodeBlockCard(
                             onClick = { onRunCode(normLang, code) },
                             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
                             modifier = Modifier
-                                .heightIn(min = 36.dp)
                                 .minimumInteractiveComponentSize()
+                                .heightIn(min = 36.dp)
                                 .padding(end = 2.dp)
                                 .testTag("code_run_button_$blockIndex"),
                         ) {

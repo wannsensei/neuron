@@ -8,6 +8,7 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import com.example.core.security.UrlValidator
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
@@ -675,13 +676,13 @@ private fun SandboxedPreviewWebView(
                         view: WebView?,
                         request: WebResourceRequest?,
                     ): android.webkit.WebResourceResponse? {
-                        val host = request?.url?.host.orEmpty()
-                        if (latestLocalOnly && host.isNotBlank() && host != "neuron-sandbox.local") {
+                        val urlStr = request?.url?.toString().orEmpty()
+                        if (!isSandboxSubresourceAllowed(urlStr, latestLocalOnly)) {
                             return android.webkit.WebResourceResponse(
                                 "text/plain",
                                 "UTF-8",
                                 403,
-                                "Blocked in Local-Only mode",
+                                if (latestLocalOnly) "Blocked in Local-Only mode" else "Blocked insecure or internal sandbox request",
                                 emptyMap(),
                                 java.io.ByteArrayInputStream(ByteArray(0)),
                             )
@@ -709,4 +710,21 @@ private fun SandboxedPreviewWebView(
             }
         },
     )
+}
+
+internal fun isSandboxSubresourceAllowed(rawUrl: String, localOnly: Boolean): Boolean {
+    val clean = rawUrl.trim()
+    if (clean.isEmpty()) return false
+    val lower = clean.lowercase(Locale.US)
+    if (lower.startsWith("about:blank") || lower.startsWith("data:") || lower.startsWith("blob:")) {
+        return true
+    }
+    val uri = runCatching { java.net.URI(clean) }.getOrNull() ?: return false
+    val scheme = uri.scheme?.lowercase(Locale.US).orEmpty()
+    val host = uri.host?.lowercase(Locale.US).orEmpty()
+    if (scheme == "https" && host == "neuron-sandbox.local") {
+        return true
+    }
+    if (localOnly) return false
+    return UrlValidator.validatePublicHttpsEndpoint(clean).isSuccess
 }

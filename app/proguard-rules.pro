@@ -10,6 +10,9 @@
 -keepclasseswithmembers class com.example.integrations.llama.LlamaNativeBridge {
     native <methods>;
 }
+-keepclasseswithmembers class com.example.integrations.rust.NeuronRustBridge {
+    native <methods>;
+}
 
 # Preserve Moshi generated adapters & Room generated implementations
 -keepclassmembers class * {

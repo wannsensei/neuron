@@ -76,8 +76,12 @@ fun UpgradeNoticeBanner(
 fun AppIdentityAndSigningCards(viewModel: NeuronViewModel) {
     val context = LocalContext.current
     val ext = LocalNeuronColors.current
+    val appLanguage by viewModel.appLanguage.collectAsStateWithLifecycle()
     val installedSha = remember(context) { AppVersionMetadata.readInstalledSigningSha256(context) }
     val signatureMatchesPin = installedSha != null && installedSha.equals(AppVersionMetadata.EXPECTED_DEBUG_SHA256, ignoreCase = true)
+    val computeEngineLabel = remember(appLanguage) {
+        com.example.integrations.rust.NeuronRustBridge.runtimeStatusLabel(appLanguage.isIndonesianActive())
+    }
 
     NeuronCard(modifier = Modifier.testTag("about_version_card")) {
         Row(
@@ -92,7 +96,13 @@ fun AppIdentityAndSigningCards(viewModel: NeuronViewModel) {
             NeuronStatusPill(label = stringResource(R.string.db_schema_pill, AppVersionMetadata.DB_SCHEMA_VERSION))
         }
         Spacer(Modifier.height(8.dp))
-        Text("Native Kotlin · Jetpack Compose · Material 3 · Room · WorkManager · OkHttp · Android Keystore · Optional JNI llama.cpp bridge", style = MonoCodeStyle, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text("Native Kotlin · Jetpack Compose · Material 3 · Room · WorkManager · OkHttp · Android Keystore · Hybrid Rust Core", style = MonoCodeStyle, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Spacer(Modifier.height(4.dp))
+        NeuronStatusPill(
+            label = computeEngineLabel,
+            containerColor = if (com.example.integrations.rust.NeuronRustBridge.isNativeLoaded) ext.successContainer else MaterialTheme.colorScheme.secondaryContainer,
+            contentColor = if (com.example.integrations.rust.NeuronRustBridge.isNativeLoaded) ext.success else MaterialTheme.colorScheme.onSecondaryContainer,
+        )
         Spacer(Modifier.height(6.dp))
         Text("Fonts bundled locally: Plus Jakarta Sans, Space Grotesk, Newsreader & JetBrains Mono.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }

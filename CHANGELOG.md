@@ -1,6 +1,6 @@
 # NEURON Changelog
 
-[![Latest Release](https://img.shields.io/badge/latest-v1.7.0%20(Build%209)-0F766E?style=flat-square&logo=github)](https://github.com/wannsensei/neuron/releases/tag/v1.7.0)
+[![Latest Release](https://img.shields.io/badge/latest-v1.7.1%20(Build%2010)-0F766E?style=flat-square&logo=github)](https://github.com/wannsensei/neuron/releases/tag/v1.7.1)
 [![Versioning](https://img.shields.io/badge/versioning-SemVer%202.0.0-1E293B?style=flat-square)](https://semver.org/)
 [![Format](https://img.shields.io/badge/format-Keep%20a%20Changelog%201.1.0-2DD4BF?style=flat-square)](https://keepachangelog.com/en/1.1.0/)
 [![Package](https://img.shields.io/badge/app--id-com.wannsensei.neuron-3DDC84?style=flat-square&logo=android&logoColor=white)](https://github.com/wannsensei/neuron/releases)
@@ -14,6 +14,7 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 | Tag | Build | Date | Highlights |
 | --- | :---: | :---: | --- |
+| [`v1.7.1`](#neuron-v171-build-10) | `10` | `2026-12-21` | `Full-Stack QA & Security Audit` · `Provider Reliability` · `Backup Parity` · `UI/UX Fixes` |
 | [`v1.7.0`](#neuron-v170-build-9) | `9` | `2026-12-21` | `Thinking Trace` · `Code Playground (Artifacts)` · `Editorial Chat` · `Theme Studio` |
 | [`v1.6.2`](#neuron-v162-build-8) | `8` | `2026-12-21` | `IME Fix` · `Voice & TTS Player` · `Model Picker` · `Spotlight Tour` |
 | [`v1.6.1`](#neuron-v161-build-7) | `7` | `2026-12-20` | `Permanent App ID` · `Production R8 CI` · `MCP SSRF Hardening` · `OS Permissions` |
@@ -23,6 +24,34 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 | [`v1.3.0`](#neuron-v130-build-3) | `3` | `2026-12-18` | `Multi-Agent Teams` (`Pipeline` / `Roundtable` / `Coordinator`) |
 | [`v1.2.0`](#neuron-v120-build-2) | `2` | `2026-12-17` | `Chat Branching` · `Global Search` · `/Prompt Library` · `Analytics` |
 | [`v1.0.0`](#neuron-v100-build-1) | `1` | `2026-12-15` | `Initial Release` · `BYOK Vault` · `RAG` · `Agents` · `Workflows` |
+
+---
+
+## NEURON v1.7.1 (Build 10)
+
+**Release Date:** `2026-12-21` · **Tag:** [`v1.7.1`](https://github.com/wannsensei/neuron/releases/tag/v1.7.1) · **Tags:** `security` `fix` `perf` `rust`
+
+### Fixed
+- **Provider & Streaming Reliability:** Live-tested fixes across OpenAI-compatible relays (`100milionseek.top/v1` + chat endpoint discovery filter), Google Gemini (`thoughtsTokenCount` accounting + media-only model filtering), and Anthropic (turn role merging, unified `AIProvider.cancel`, and HTTP-200 error payload detection).
+- **Workflows, Backup & Chat State:** Eliminated non-stream workflow timeouts, fixed complete backup/restore parity (including thinking parts & workflow steps) with orphan FK protection, prevented double-tap duplicate sends, and added `onNewIntent` + PDF/`text/*` share handling.
+
+### Security
+- **Backup & Transport Hardening:** Excluded vault/backups/documents/databases from Android cloud backup & device transfer, hardened WebView Code Playground subresource filtering against internal/HTTP hosts, redacted extended API key prefixes (`hms-`, `AQ.`, `gsk_`, `xai-`, `or-`, `sk-proj-`) across logs & Cloud TTS, and blocked Sync path traversal & redirects.
+- **Bounded Parsing:** Capped DOCX XML decompression (zip-bomb guard), bounded provider & sync responses (`4–16 MiB`), and streamed URI attachments/documents within strict memory bounds before allocation.
+
+### Improved
+- **Real-Time Updates & Notifications:** Always checks GitHub Releases on launch (respecting `LOCAL_ONLY`) plus 12-hour `WorkManager` background notifications, while re-showing the in-app update dialog on restart until muted via **"Don't show me today"** / **"Jangan tampilkan hari ini"**.
+- **Hybrid Rust Core (`neuron_core`):** Introduced native Rust compute crate (`math`, `rag`, `redactor`, `tool`) compiled via CI `cargo-ndk` into `jniLibs` with automatic Kotlin fallback, alongside atomic `FileVectorStore` locking, bounded arithmetic parser depth, 65ms throttled SQLite writes, JNI UTF-8/temperature sampling, and `48dp` touch targets.
+
+<details>
+<summary>View more details</summary>
+
+- **Providers (`ProviderAdapters.kt`, `DomainContracts.kt`):** Updated `100milionseek` preset URL to `https://100milionseek.top/v1`; filtered non-`/chat/completions` models in discovery; added unified `AIProvider.cancel(requestId)` across OpenAI, Gemini, and Anthropic; summed Gemini `thoughtsTokenCount + candidatesTokenCount`; enforced `8 MiB` bounded reads.
+- **Hybrid Rust Core (`rust/neuron_core/`, `NeuronRustBridge.kt`, `build-apk.yml`):** Implemented JNI FFI bindings with `catch_unwind` safety for cosine similarity, DOCX XML cleanup, RAG chunking, secret redaction, and safe arithmetic parsing, built for `arm64-v8a`, `armeabi-v7a`, and `x86_64` in GitHub Actions with seamless JVM fallback.
+- **Real-Time Update Listener (`AppInfoAndLifecycle.kt`, `NeuronWorkers.kt`, `AppUpdateSection.kt`, `NeuronViewModel.kt`):** Replaced the 7-day throttle with per-launch checking + `AppUpdateCheckWorker` (`neuron_app_updates` OS notifications) + calendar-day mute (`KEY_SUPPRESSED_UPDATE_DATE`).
+- **Engines & App Security (`WorkflowAndBackupEngine.kt`, `RagEngine.kt`, `ToolEngine.kt`, `SyncAdapters.kt`, `SecretRedactor.kt`, `data_extraction_rules.xml`, `backup_rules.xml`, `NeuronPlaygroundSheet.kt`, `neuron_llama_jni.cpp`):** Streaming workflows, full backup/restore parity, atomic `FileVectorStore`, DOCX `8 MiB` cap, `SyncSafetyHelper` SSRF/redirect/traversal protection, locked backup XMLs, `WebView` subresource isolation, `48dp` touch targets, and JNI UTF-8 streaming + temperature sampling.
+
+</details>
 
 ---
 
